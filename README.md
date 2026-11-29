@@ -11,7 +11,6 @@
   <img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-blue">
 </p>
 
-[中文](README.md) · **English**
 
 > ## ⚠️ This is a derivative work, not an original project
 >
@@ -65,7 +64,7 @@ So this version:
 
 ## Usage
 
-1. **Double-click `MangoDisk-精简版.exe`** — a 420×420 window appears (repeated double-clicks won't open a second instance)
+1. **Double-click `MangoDisk-SLIM.exe`** — a 420×420 window appears (repeated double-clicks won't open a second instance). The prebuilt binary is published on the [Releases](https://github.com/Zeray-World/MangoDisk-Slim/releases) page — it is not stored in this repository; to build it yourself, see [Building from source](#building-from-source)
 2. Click the big orange **立即扫描** (Scan now) button, or press Enter
 3. The window widens: categories on the left, a checkable list on the right
    - Only **safe items** are checked by default; rows tagged "需重建" (needs rebuild) or "需关闭应用" (close the app first) start unchecked
@@ -100,7 +99,7 @@ Not necessarily. Two situations look like a hang:
 1. **Emptying the Recycle Bin.** This calls Windows' own empty-bin API, which **reports no progress and cannot be interrupted mid-way**; a 6 GB bin typically takes 1–3 minutes. The UI says so explicitly. Pressing cancel won't take effect until it finishes — that's the OS API, not a frozen app.
 2. **A rule containing tens of thousands of small files.** Progress refreshes every 500 ms, but with that many files the counter appears to crawl.
 
-**How to tell "slow" from "actually frozen"**: check whether `MangoDisk-精简版.exe` shows disk I/O in Task Manager. I/O means it's working; CPU at 0% and disk at 0 for more than five minutes means it's genuinely stuck.
+**How to tell "slow" from "actually frozen"**: check whether `MangoDisk-SLIM.exe` shows disk I/O in Task Manager. I/O means it's working; CPU at 0% and disk at 0 for more than five minutes means it's genuinely stuck.
 
 **To avoid the slow step**: untick the Recycle Bin row on the results page before cleaning — everything else still gets cleaned.
 
@@ -146,21 +145,20 @@ A **multi-size ico** (16/24/32/48/64/128/256) is recommended so the taskbar, des
 ## Project layout
 
 ```
-MangoDisk精简版/
-├── MangoDisk-精简版.exe     Prebuilt program (52 MB, single file, portable)
+MangoDisk-Slim/
 ├── 一键编译.bat             Rebuild script — double-click after editing code
-├── 使用说明.md              Detailed manual (Chinese; self-test log, changelog)
-├── README.md               Chinese README
-├── README.en.md            This file
-└── src/                    Source
-   ├── script.ico           Icon master
-   ├── src/                 Frontend (Vue 3 + TypeScript)
-   │  ├── App.vue           State machine: idle / scanning / results / cleaning / done
-   │  └── mini/             New UI components (7 files)
-   └── src-tauri/           Rust backend
+├── src.7z                  Source archive — extract before building
+│   └── src/                (contents once extracted)
+│       ├── script.ico      Icon master
+│       ├── src/            Frontend (Vue 3 + TypeScript)
+│       │   ├── App.vue     State machine: idle / scanning / results / cleaning / done
+│       │   └── mini/       New UI components (9 files)
+│       └── src-tauri/      Rust backend
+├── 1.png  2.png  3.png     Screenshots
+├── LICENSE                 GPL-3.0
+└── README.md               This file
 ```
 
-> `使用说明.md` (Chinese) has the deep detail: where each rule's Chinese text comes from, the self-test log, the changelog, and how to rebuild the environment.
 
 ---
 
@@ -172,6 +170,6 @@ MangoDisk精简版/
 - ✅ Redistribution (including modified binaries): allowed, but you **must ship the source**, keep the GPL-3.0 license, and preserve the original author's attribution
 - ❌ No closed-source distribution, and no commercial use without releasing the source
 
-The full license text is in [src/LICENSE](src/LICENSE).
+The full license text is in [LICENSE](LICENSE).
 
 Original project: <https://github.com/harry0703/MangoDisk> · Author: [harry0703](https://github.com/harry0703)
