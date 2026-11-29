@@ -11,7 +11,6 @@
   <img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-blue">
 </p>
 
-
 > ## ⚠️ This is a derivative work, not an original project
 >
 > This project is based on **[harry0703/MangoDisk](https://github.com/harry0703/MangoDisk)** by harry0703, licensed GPL-3.0.
@@ -158,7 +157,6 @@ MangoDisk-Slim/
 ├── LICENSE                 GPL-3.0
 └── README.md               This file
 ```
-
 
 ---
 
