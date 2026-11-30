@@ -1,71 +1,79 @@
-# Frontend Guidelines
+# MangoDisk Contribution Guidelines
 
-This file applies only to `src/` and inherits the repository-wide rules in [`../AGENTS.md`](../AGENTS.md).
+These rules apply to the entire repository. More specific guidance lives in [`src/AGENTS.md`](src/AGENTS.md) and [`src-tauri/AGENTS.md`](src-tauri/AGENTS.md); a child file adds only rules for its own subtree and does not replace this file.
 
-## Boundaries and layout
+## Product and architecture
 
-- `pages/<domain>/` contains route-level views and components used only by that page.
-- `layouts/` contains the application shell and cross-page layout components; layouts are not pages.
-- `components/custom/` contains project-owned reusable UI primitives.
-- `components/icons/` contains project-owned icon components.
-- `components/ui/` is generated Shadcn-Vue code. Do not edit it for project-wide behavior; configure it or wrap it in `components/custom/`.
-- `stores/` owns UI and workflow state for one domain. A Store may coordinate services but must not copy another Store's complete state.
-- `lib/services/` owns side effects: Tauri invocation, persistence, platform integration, browser APIs, dialogs, and event subscriptions.
-- `lib/utils/` owns deterministic functions only. Utilities must not read Stores, invoke Tauri, access storage, or mutate external state.
-- `lib/models/` contains frontend-owned protocols and constants split by concrete domain. Business code imports the owning file directly; narrow generated-component adapters are not public APIs.
+MangoDisk is a Tauri 2 desktop application for safe disk analysis and cleanup. The Vue frontend is an adapter for user interaction. Rust owns filesystem access, platform safety, scan orchestration, cleanup execution, and persisted operational data.
 
-Models, services, and utilities use matching domain subdirectories such as `cleanup/`, `storage/`, `applications/`, and `system-resources/`. Keep tests beside the module they exercise. Put domain-specific calculations in the owning utility directory; reuse domain-independent collection operations from `lib/utils/collections/` and display calculations from `lib/utils/presentation/`. A utility must not discover the platform, read the clock, or own a workflow; pass those facts as inputs from its adapter.
+Keep these domain boundaries stable:
 
-Pages may present several domains together, but shared product orchestration must remain explicit; do not create a frontend `manager` or a global Store containing every workflow.
+- `cleanup`: cleanup rules, previews, preflight, execution, and verification;
+- `storage`: disk analysis, large-file discovery, and exact duplicate detection;
+- `applications`: installed application identity and application-scoped capabilities;
+- `filesystem`: paths, traversal, permanent deletion, identity, and protection primitives;
+- `history` and `reporting`: operation records and machine-readable evidence;
+- `platform`: OS contracts and implementations, not product orchestration;
+- GUI, CLI, and Tauri commands: sibling adapters over the same Core use cases.
 
-## Vue and TypeScript
+`duplicates` is the exact-content duplicate domain. Use `duplicate_files` only for a file-specific entity, use case, command, event, or page. A future similar-photo feature belongs to a separate similarity domain and must not weaken exact duplicate semantics.
 
-- Use Vue 3 `<script setup lang="ts">` and strict TypeScript. Do not introduce `any`.
-- Project-owned Vue files use `kebab-case`; reusable custom components and icon files use the `md-` prefix so their ownership is recognizable as MangoDisk code.
-- Prefer props and emits for component communication. Do not use provide/inject as a hidden event bus.
-- Pinia stores use the Options API (`state`, `getters`, `actions`).
-- Prefer exported module functions or static service methods for stateless adapters. Use an owned service instance when it has lifecycle state, replaceable dependencies, or requires test isolation.
-- Avoid new composables and generic `use*` helpers when a named Store, static service, or pure utility gives clearer IDE navigation.
-- Import business code from its concrete file. The minimal indexes required by generated Shadcn code are not public project APIs.
-- Do not duplicate Rust protocol types by guessing. When protocol bindings are maintained manually, update Rust, TypeScript, services, Stores, and compatibility tests in one change.
+Do not create broad modules such as `common`, `misc`, `manager`, `optimization`, or a new service that aggregates unrelated domains. Product pages may combine domain results without moving that coordination into a giant Core service.
 
-## Text, status, and logging
+## Implementation principles
 
-- All user-facing strings belong in locale resources. Update every supported locale in the same change.
-- Register new locales in `lib/models/settings/settings.ts`, `i18n.ts`, `locales/modules/`, the build and locale checks, and `../src-tauri/src/services/native_labels.rs`. Keep interpolation arguments and safety meanings aligned with the current English resources; use natural local phrasing.
-- Every catalog cleanup rule needs a non-empty name, description, and impact in each supported locale; `pnpm check:i18n` verifies coverage.
-- Locale object keys must be unique. The same check reports both source locations before JSON parsing can discard a duplicate.
-- Constants are domain-owned. Do not move every unrelated constant into a new global constants file.
-- Render behavior from typed status, risk, capability, and reason codes. Free-form backend messages are diagnostics, not UI control flow.
-- Use the project logger service for meaningful lifecycle, failure, and recovery events. Do not use raw `console.*` in production paths.
-- Frontend logs must retain useful error context, object names/paths, operation IDs, and outcomes through `LoggerService`. Exclude credentials, tokens, document contents, and unrelated metadata. Escape and bound serialized context; keep user-facing error handling based on typed codes.
-- Do not localize rule resources. Resolve stable rule IDs and diagnostic codes at the presentation boundary.
+1. Prefer the smallest practical design that preserves a clear boundary. Do not add abstractions for hypothetical reuse.
+2. Keep side effects at adapters and domain boundaries. Pure classification, formatting, and calculation must remain deterministic.
+3. Make behavior configurable when contributors can safely extend it as data. Cleanup rules should normally be declarative TOML validated at build time, not Rust branches.
+4. Do not couple rule resources to UI localization. Rules expose stable IDs, categories, risks, capabilities, and diagnostics; locale files own user-facing text.
+5. Preserve safety invariants: dry-run, protected paths, link/reparse-point handling, preflight, explicit confirmation, verification, and safe fallback when capabilities are unavailable.
+6. Never hide a compatibility or performance regression with an allow attribute, a global machine setting, or an undocumented fallback.
 
-## Styling and interaction
+## Naming and text
 
-- `assets/themes/base-tokens.css` owns shared brand identity, typography, native icon colors, and semantic derivations. It must not define a selectable surface palette.
-- `assets/themes/mango.css` and `assets/themes/warm-gray.css` own independent light and dark palettes. Theme selectors must be mutually exclusive and match only their own ID; neither theme may require the other stylesheet to render correctly. Mango also handles the initial state before preferences load; persisted invalid preferences are normalized to Mango.
-- `assets/main.css` imports the shared tokens and both palettes, maps tokens to Tailwind, and owns global layout and interaction styles. Components consume semantic tokens instead of inspecting theme IDs.
-- Use `text-primary-text` and `text-destructive-text` for standalone labels and icons; `primary` and `destructive` are filled-control colors paired with their `*-foreground` tokens. The style-system check enforces this distinction.
-- Tailwind's `dark:` variant must follow the application `data-theme` attribute so manual brightness settings remain independent of the OS preference.
-- The project uses Tailwind CSS 4.3. Verify syntax against v4 documentation.
-- Prefer responsive utilities and named container queries over page-specific viewport media queries. `shell:` is reserved for application-shell navigation.
-- Reusable components fill or shrink within their parent. Exact sizes are appropriate for stable control heights, icon boxes, hit targets, and intrinsic-ratio assets—not page layout widths.
-- Put cross-page scrollbar behavior in `assets/main.css`; use `scrollbar-hidden` or `scrollbar-stable` in components.
-- In scoped CSS, add `@reference "@assets/main.css"` before `@apply`.
-- Buttons and hover states must not translate, scale, or change layout dimensions. Use color, border, or shadow feedback that cannot cause page movement.
-- Keep page headers and content-height behavior consistent through project-owned shell components.
-- Use `MdSettingsGroup` and `MdSettingsRow` for settings-page groups and rows. These components own spacing, alignment, typography, responsive controls, and hover/focus feedback; callers own business state and actions.
-- Use Shadcn-Vue Tooltip (or `MdTooltip`) for hints; do not use native HTML `title` attributes. Component title props for visible headings are unrelated.
-- Modal windows use `Dialog`, `MdDialogContent`, `MdDialogHeader`, and `MdDialogFooter`; active operations use `MdOperationDialog`. Keep dismissal separate from cancellation, and retain confirmation for destructive cancellation. Page-local progress workspaces and non-modal floating panels retain their own interaction contracts.
-- Never place raw SVG markup in a template. Add or reuse a component under `components/icons/`.
+- Rust files and modules use `snake_case`; frontend, documentation, and resource file names use `kebab-case` unless an external tool requires another format.
+- Source comments, logs, diagnostic codes, test names, and assertions must be clear and consistent. All code comments must use idiomatic, professional English. Comments explain reasons, risks, and non-obvious boundaries rather than restating code.
+- User-facing text belongs in locale resources. Update every supported locale when contributor-visible behavior changes.
+- Use stable typed enums or codes across process and persistence boundaries. Do not make UI logic infer behavior from free-form messages.
 
-## Validation
+## Repository hygiene
 
-For frontend changes, run:
+- Existing and untracked changes belong to the user unless proven otherwise. Do not overwrite, delete, reformat, or include unrelated changes in a commit.
+- Do not edit generated or third-party source to implement application-wide behavior.
+- Import project-owned business modules from concrete files. Do not add business barrel files.
+- Keep generated reports out of production source directories and use short, stable paths that can be checked out on Windows.
+- Do not commit credentials, personal file contents, raw private paths in Markdown, build outputs, or local dependency directories.
+- Logs must identify the affected object, operation stage, native error/code, and outcome. Retain names and paths when they help reproduce or diagnose a failure; do not replace the only useful error or object identity with a hash. Exclude credentials, authorization tokens, document contents, and unrelated metadata. Escape control characters, bound command output, and summarize repetitive scan results. Integrity and protocol hashes retain their original purpose.
+- Do not push unless the user explicitly requests it. A request to commit does not authorize push.
+
+## Workflow
+
+1. Read the nearest `AGENTS.md` before changing code.
+2. Inspect the worktree and establish a behavior or performance baseline proportional to risk.
+3. Write a concise implementation plan for multi-step work and keep it updated when scope changes.
+4. Keep structural moves separate from behavior changes whenever Review would otherwise become ambiguous.
+5. Validate cross-platform behavior in an applicable macOS and Windows environment. If a platform is unavailable, document the unvalidated scope instead of claiming support from local results.
+6. For behavior or performance changes, describe the tested workload, environment, and observable result in the change description without committing raw machine reports or private data.
+7. Review the final diff for correctness, safety, privacy, platform fallbacks, naming, and stale documentation before committing.
+8. For macOS native UI inspection, stop running MangoDisk, Tauri dev, and Vite processes before building `pnpm tauri build --debug --bundles app --no-sign`. Launch and inspect the exact `target/debug/bundle/macos/MangoDisk.app` path; the raw `tauri dev` executable has no bundle ID and cannot be targeted reliably by macOS UI automation.
+
+## Required validation
+
+Run the smallest applicable checks during development and the complete checks before submitting a change or preparing a release:
 
 ```sh
-pnpm check:frontend
+pnpm check
+cargo test --manifest-path src-tauri/Cargo.toml -p mangodisk-core
 ```
 
-Also run `pnpm check` when a change touches Rust-facing protocols, generated bindings, events, configuration, or packaging. Test affected UI flows in both themes and all supported locales when text or layout changes, and verify the minimum window size for responsive changes.
+`pnpm build` runs frontend and Core tests before producing assets; Tauri packaging uses this gate through `beforeBuildCommand`. `pnpm check` also includes Core tests. `pnpm build:frontend` is the asset-only step used after tests by the validation pipeline; it is not a release validation entry point.
+
+Cross-platform work must also run the same applicable checks in a Windows environment. When a required platform is unavailable, state that limitation in the change description. Performance changes require a reproducible before-and-after measurement appropriate to the affected path, but raw machine reports and private datasets must remain outside the repository.
+
+Tests are required for high-risk logic, protocol compatibility, persistence migrations, safety boundaries, and regressions. Ordinary presentation-only changes may rely on type, build, and interaction checks when an automated test would not add meaningful confidence.
+
+## Public guidance
+
+- Keep contributor guidance concise and place domain-specific instructions near the code or schema they govern. Add new top-level documentation only when it has a clear, durable audience.
+- Do not commit private research, raw machine reports, private datasets, credentials, or private release tooling. Durable architecture decisions may be documented publicly when they help contributors understand or extend the project.
+- Update public guidance in the same change when contributor-visible behavior or validation changes.

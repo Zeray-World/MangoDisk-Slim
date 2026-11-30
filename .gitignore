@@ -15,5 +15,6 @@ Thumbs.db
 .idea/
 *.log
 *.tmp
-# CI 配置需要 workflow 权限才能推送，暂时排除
+
+# CI 配置需要 workflow 权限，暂时排除
 .github/workflows/
