@@ -1,0 +1,30 @@
+[package]
+name = "mangodisk"
+version.workspace = true
+description = "MangoDisk slim build: scan, review and clean only"
+authors = ["harry0703"]
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "mangodisk_lib"
+crate-type = ["cdylib", "rlib", "staticlib"]
+
+[features]
+default = []
+portable = []
+
+[build-dependencies]
+tauri-build = { version = "2.7.1", features = [] }
+
+[dependencies]
+base64 = "0.22"
+log = "0.4.34"
+mangodisk-core = { path = "crates/mangodisk-core" }
+mangodisk-platform = { path = "crates/mangodisk-platform" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+tauri = { version = "2.12.1", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-log = "2.10.0"
+tauri-plugin-single-instance = "2.5.2"

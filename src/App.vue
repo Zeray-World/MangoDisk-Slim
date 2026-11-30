@@ -1,0 +1,487 @@
+<script setup lang="ts">
+import { invoke } from '@tauri-apps/api/core';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+
+import type {
+  CleanupExecutionProgress,
+  PresentedCleanupResult,
+  PresentedCleanupScanResult,
+} from '@/lib/models/cleanup/cleanup';
+import { STANDARD_CLEANUP_SCAN_SCOPE, type CleanupScanScope } from '@/lib/models/cleanup/cleanup';
+import type { TraversalProgress } from '@/lib/models/presentation/progress';
+import type { VolumeInfo } from '@/lib/models/storage/volume';
+import { CleanupService } from '@/lib/services/cleanup/cleanup-service';
+import { cleanupResult, snapshot } from '@/lib/utils/cleanup/cleanup-rule-text';
+import CleanStage from '@/mini/clean-stage.vue';
+import CustomStage from '@/mini/custom-stage.vue';
+import {
+  DEFAULT_ICON_SRC,
+  iconSrcFor,
+  loadCustomCleanup,
+  readIcon,
+  saveCustomCleanup,
+  ruleIdOf,
+  toScanRule,
+  type BuiltinRuleEntry,
+  type CustomCleanupDocument,
+  type CustomRuleRecord,
+} from '@/mini/custom-rules';
+import { formatBytes, resolveCleanupMessage } from '@/mini/presentation';
+import ResultStage from '@/mini/result-stage.vue';
+import ScanStage from '@/mini/scan-stage.vue';
+import { closeWindow, isElevated, requestElevation, setLayout } from '@/mini/shell';
+import TitleBar from '@/mini/title-bar.vue';
+
+type Phase = 'idle' | 'custom' | 'scanning' | 'result' | 'cleaning' | 'done';
+
+const phase = ref<Phase>('idle');
+const scan = ref<PresentedCleanupScanResult | null>(null);
+const progress = ref<TraversalProgress | null>(null);
+const execProgress = ref<CleanupExecutionProgress | null>(null);
+// Captured when cleaning starts so the bar can follow volume instead of rule count.
+const expectedCleanBytes = ref(0);
+const cleanRuleNames = ref<Record<string, string>>({});
+const result = ref<PresentedCleanupResult | null>(null);
+const selected = ref(new Set<string>());
+const error = ref('');
+const elevated = ref(false);
+const elevating = ref(false);
+const diskLabel = ref('');
+const canceling = ref(false);
+const stopped = ref(false);
+// A user-initiated cancel surfaces as a generic command failure from Core
+// ("scan cancelled"), so the shell remembers the intent instead of guessing
+// from the error code.
+const scanCancelRequested = ref(false);
+const cleanCancelRequested = ref(false);
+// Custom rules are stored natively; the shell only keeps the resolved view for
+// the current scan so the cleanup request can reuse the exact same snapshot.
+const customRules = ref<CustomRuleRecord[]>([]);
+const customFileIcons = ref<Map<string, string>>(new Map());
+const disabledBuiltinIds = ref<string[]>([]);
+// The last scan is the only source of truth for which built-in rules exist on
+// this machine, so the editor lists them from there.
+const builtinCatalog = ref<BuiltinRuleEntry[]>([]);
+const customScanRules = ref<ReturnType<typeof toScanRule>[]>([]);
+const customScanId = ref<number | null>(null);
+
+const customIcons = computed<Record<string, string>>(() => {
+  const icons: Record<string, string> = {};
+  for (const rule of customRules.value) {
+    icons[ruleIdOf(rule)] = rule.icon.kind === 'default' ? DEFAULT_ICON_SRC : iconSrcFor(rule, customFileIcons.value);
+  }
+  return icons;
+});
+
+const adminRequiredRuleIds = computed(() =>
+  customRules.value.filter(rule => rule.requiresAdmin).map(rule => ruleIdOf(rule))
+);
+
+/** Disabled custom rules and disabled built-in rules never reach the list. */
+const disabledRuleIds = computed(() => {
+  const ids = new Set(disabledBuiltinIds.value);
+  for (const rule of customRules.value) {
+    if (!rule.enabled) ids.add(ruleIdOf(rule));
+  }
+  return ids;
+});
+
+const activeCustomRules = computed(() => customRules.value.filter(rule => rule.enabled));
+
+const busy = (): boolean => phase.value === 'scanning' || phase.value === 'cleaning';
+
+/** Command errors carry a stable `code`; only transport failures stay raw. */
+function describeError(failure: unknown): string {
+  const error = failure as { code?: string; details?: Record<string, string>; message?: string };
+  if (error?.details?.reason === 'scanExclusionsChanged') {
+    return '清理规则刚刚更新过，请重新扫描。';
+  }
+  switch (error?.code) {
+    case 'operationCancelled':
+      return '已取消。';
+    case 'permissionDenied':
+      return '权限不足，部分位置需要管理员权限。可点击右上角盾牌提权。';
+    case 'operationBusy':
+      return '还有一个操作正在进行，请稍候。';
+    case 'operationFailed':
+      return '操作失败：部分文件可能正在被其他程序占用。';
+    default:
+      return error?.message ?? (typeof failure === 'string' ? failure : '操作失败，请重试。');
+  }
+}
+
+function isCancellation(failure: unknown): boolean {
+  const error = failure as { code?: string; message?: string };
+  return error?.code === 'operationCancelled' || /cancel/i.test(error?.message ?? '');
+}
+
+async function loadDisk(): Promise<void> {
+  try {
+    const disk = await invoke<VolumeInfo>('get_system_disk');
+    diskLabel.value = `${disk.name || '系统盘'} · 剩余 ${formatBytes(disk.availableBytes)} / 共 ${formatBytes(disk.totalBytes)}`;
+  } catch {
+    diskLabel.value = '';
+  }
+}
+
+async function resolveCustomFileIcons(rules: CustomRuleRecord[]): Promise<Map<string, string>> {
+  const icons = new Map<string, string>();
+  for (const rule of rules) {
+    if (rule.icon.kind !== 'file' || !rule.icon.value) continue;
+    const dataUrl = await readIcon(rule.icon.value);
+    if (dataUrl) icons.set(rule.id, dataUrl);
+  }
+  return icons;
+}
+
+async function loadCustomRules(): Promise<void> {
+  const document = await loadCustomCleanup();
+  customRules.value = document.rules;
+  disabledBuiltinIds.value = document.disabledBuiltinIds;
+  if (document.builtinCatalog.length) builtinCatalog.value = document.builtinCatalog;
+  customFileIcons.value = await resolveCustomFileIcons(document.rules);
+}
+
+/** Remembers the catalog so the editor can list built-ins without a scan. */
+async function persistBuiltinCatalog(): Promise<void> {
+  try {
+    await saveCustomCleanup({
+      schemaVersion: 2,
+      rules: customRules.value,
+      disabledBuiltinIds: disabledBuiltinIds.value,
+      builtinCatalog: builtinCatalog.value,
+    });
+  } catch {
+    // A failed catalog write must never break the scan result.
+  }
+}
+
+async function openCustomEditor(): Promise<void> {
+  if (busy()) return;
+  error.value = '';
+  phase.value = 'custom';
+  await setLayout('editor');
+}
+
+async function closeCustomEditor(): Promise<void> {
+  // Reload from disk so a cancelled edit cannot leak into the next scan.
+  await loadCustomRules();
+  error.value = '';
+  phase.value = 'idle';
+  await setLayout('compact');
+}
+
+async function onCustomSaved(document: CustomCleanupDocument, icons: Map<string, string>): Promise<void> {
+  customRules.value = document.rules;
+  disabledBuiltinIds.value = document.disabledBuiltinIds;
+  customFileIcons.value = icons;
+  error.value = '';
+  phase.value = 'idle';
+  await setLayout('compact');
+}
+
+async function loadElevationState(): Promise<void> {
+  try {
+    elevated.value = await isElevated();
+  } catch {
+    elevated.value = false;
+  }
+}
+
+async function startScan(): Promise<void> {
+  if (busy()) return;
+  error.value = '';
+  scanCancelRequested.value = false;
+  phase.value = 'scanning';
+  progress.value = null;
+  try {
+    // Saved custom rules join the standard scan so the user reviews everything
+    // in one list; the exact snapshot is kept for the cleanup request.
+    const scanRules = activeCustomRules.value.map(toScanRule);
+    const scope: CleanupScanScope = scanRules.length
+      ? { mode: 'custom', includeStandardRules: true, rules: scanRules }
+      : STANDARD_CLEANUP_SCAN_SCOPE;
+    const raw = await CleanupService.scanWithProgress(scope, next => {
+      progress.value = next;
+    });
+    customScanRules.value = scanRules;
+    customScanId.value = raw.customScanId ?? null;
+    const customNames: Record<string, string> = {};
+    for (const rule of activeCustomRules.value) {
+      customNames[ruleIdOf(rule)] = rule.name.trim();
+    }
+    const presented = snapshot(raw, resolveCleanupMessage, customNames);
+    builtinCatalog.value = presented.rules
+      .filter(rule => !rule.ruleId.startsWith('custom.'))
+      .map(rule => ({ id: rule.ruleId, name: rule.name, group: rule.categoryLabel }));
+    void persistBuiltinCatalog();
+    const visible = {
+      ...presented,
+      rules: presented.rules.filter(rule => !disabledRuleIds.value.has(rule.ruleId)),
+    };
+    scan.value = visible;
+    // Rules that need their application closed are left unchecked: this shell
+    // has no close-applications step, so selecting them would only produce
+    // partial results. They stay manually selectable.
+    selected.value = new Set(
+      visible.rules
+        .filter(
+          rule =>
+            rule.available &&
+            rule.selectable &&
+            rule.bytes > 0 &&
+            rule.defaultSelected &&
+            !rule.requiresAppClose &&
+            rule.status !== 'requiresClose' &&
+            (elevated.value || !adminRequiredRuleIds.value.includes(rule.ruleId))
+        )
+        .map(rule => rule.ruleId)
+    );
+    phase.value = 'result';
+    await setLayout('expanded');
+  } catch (failure) {
+    // Cancelling is an expected outcome, not an error.
+    if (scanCancelRequested.value || isCancellation(failure)) {
+      scanCancelRequested.value = false;
+      phase.value = 'idle';
+      await setLayout('compact');
+      return;
+    }
+    error.value = describeError(failure);
+    phase.value = 'idle';
+    await setLayout('compact');
+  }
+}
+
+async function cancelScan(): Promise<void> {
+  if (phase.value !== 'scanning' || canceling.value) return;
+  canceling.value = true;
+  scanCancelRequested.value = true;
+  try {
+    await CleanupService.cancelScan();
+  } catch (failure) {
+    scanCancelRequested.value = false;
+    error.value = describeError(failure);
+  } finally {
+    canceling.value = false;
+  }
+}
+
+function toggleRule(ruleId: string): void {
+  const next = new Set(selected.value);
+  if (next.has(ruleId)) next.delete(ruleId);
+  else next.add(ruleId);
+  selected.value = next;
+}
+
+function selectMany(ruleIds: string[], value: boolean): void {
+  const next = new Set(selected.value);
+  for (const ruleId of ruleIds) {
+    if (value) next.add(ruleId);
+    else next.delete(ruleId);
+  }
+  selected.value = next;
+}
+
+async function startClean(): Promise<void> {
+  if (busy() || !selected.value.size) return;
+  const cleanable = [...selected.value].filter(
+    ruleId => elevated.value || !adminRequiredRuleIds.value.includes(ruleId)
+  );
+  if (!cleanable.length) return;
+  error.value = '';
+  cleanCancelRequested.value = false;
+  stopped.value = false;
+  const selectedRules = (scan.value?.rules ?? []).filter(rule => cleanable.includes(rule.ruleId));
+  expectedCleanBytes.value = selectedRules.reduce((sum, rule) => sum + (rule.bytes || 0), 0);
+  cleanRuleNames.value = Object.fromEntries(selectedRules.map(rule => [rule.ruleId, rule.name]));
+  phase.value = 'cleaning';
+  execProgress.value = null;
+  try {
+    const cleanScope: CleanupScanScope = customScanRules.value.length
+      ? {
+          mode: 'custom',
+          includeStandardRules: true,
+          rules: customScanRules.value,
+          scanId: customScanId.value ?? undefined,
+        }
+      : STANDARD_CLEANUP_SCAN_SCOPE;
+    const raw = await CleanupService.executeWithProgress(
+      cleanable,
+      [],
+      false,
+      cleanScope,
+      crypto.randomUUID(),
+      next => {
+        execProgress.value = next;
+      }
+    );
+    result.value = cleanupResult(raw, resolveCleanupMessage);
+    phase.value = 'done';
+    // The report stays on screen: closing is the user's call, so a slow run that
+    // ends quietly is not mistaken for a crash.
+  } catch (failure) {
+    if (cleanCancelRequested.value || isCancellation(failure)) {
+      cleanCancelRequested.value = false;
+      result.value = null;
+      stopped.value = true;
+      phase.value = 'done';
+      return;
+    }
+    error.value = describeError(failure);
+    phase.value = 'result';
+  }
+}
+
+async function cancelClean(): Promise<void> {
+  if (phase.value !== 'cleaning' || canceling.value) return;
+  canceling.value = true;
+  cleanCancelRequested.value = true;
+  try {
+    await CleanupService.cancelExecution();
+  } catch (failure) {
+    cleanCancelRequested.value = false;
+    error.value = describeError(failure);
+  } finally {
+    canceling.value = false;
+  }
+}
+
+async function elevate(): Promise<void> {
+  // A double click would otherwise start two restarts; the second one is
+  // rejected by the native guard and surfaces as a confusing "operation busy".
+  if (elevated.value || elevating.value || busy()) return;
+  error.value = '';
+  elevating.value = true;
+  try {
+    const launched = await requestElevation();
+    // The process exits when the handoff succeeds, so a resolved `false` means
+    // the UAC prompt was dismissed. Say so instead of leaving the click silent.
+    if (!launched) {
+      error.value = '未获得管理员权限（已取消授权），仍可清理普通缓存。';
+    }
+  } catch (failure) {
+    error.value = describeError(failure);
+  } finally {
+    elevating.value = false;
+  }
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Enter' && phase.value === 'idle') {
+    event.preventDefault();
+    void startScan();
+  }
+  if (event.key === 'Escape') {
+    if (phase.value === 'custom') void closeCustomEditor();
+    else if (phase.value === 'scanning') void cancelScan();
+    else if (phase.value === 'cleaning') void cancelClean();
+    else if (phase.value === 'idle' || phase.value === 'done') closeWindow();
+  }
+}
+
+onMounted(() => {
+  void loadElevationState();
+  void loadDisk();
+  void loadCustomRules();
+  window.addEventListener('keydown', onKeydown);
+});
+
+onUnmounted(() => window.removeEventListener('keydown', onKeydown));
+</script>
+
+<template>
+  <div class="app">
+    <TitleBar
+      :elevated="elevated"
+      :busy="busy() || phase === 'custom'"
+      :elevating="elevating"
+      :compact="phase !== 'result'"
+      @elevate="elevate"
+    />
+
+    <CustomStage
+      v-if="phase === 'custom'"
+      :rules="customRules"
+      :disabled-builtin-ids="disabledBuiltinIds"
+      :catalog="builtinCatalog"
+      :file-icons="customFileIcons"
+      :busy="busy()"
+      @close="closeCustomEditor"
+      @saved="onCustomSaved"
+    />
+
+    <ScanStage
+      v-else-if="phase === 'idle' || phase === 'scanning'"
+      :scanning="phase === 'scanning'"
+      :canceling="canceling"
+      :progress="progress"
+      :error="error"
+      :disk-label="diskLabel"
+      :custom-count="customRules.length"
+      @scan="startScan"
+      @cancel="cancelScan"
+      @custom="openCustomEditor"
+    />
+
+    <ResultStage
+      v-else-if="phase === 'result' && scan"
+      :scan="scan"
+      :selected="selected"
+      :busy="busy()"
+      :icons="customIcons"
+      :admin-required="adminRequiredRuleIds"
+      :elevated="elevated"
+      @toggle="toggleRule"
+      @select-many="selectMany"
+      @clean="startClean"
+      @rescan="startScan"
+    />
+
+    <CleanStage
+      v-else-if="phase === 'cleaning' || phase === 'done'"
+      :phase="phase"
+      :stopped="stopped"
+      :canceling="canceling"
+      :progress="execProgress"
+      :result="result"
+      :expected-bytes="expectedCleanBytes"
+      :rule-names="cleanRuleNames"
+      @cancel="cancelClean"
+      @close="closeWindow"
+    />
+
+    <p v-if="error && phase === 'result'" class="toast">{{ error }}</p>
+  </div>
+</template>
+
+<style scoped>
+.app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% -10%, rgb(248 135 31 / 7%), transparent 55%),
+    var(--bg);
+  border: 1px solid var(--border);
+}
+
+.toast {
+  position: absolute;
+  right: 12px;
+  bottom: 58px;
+  left: 12px;
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  color: var(--danger);
+  font-size: 11.5px;
+  text-align: center;
+}
+</style>

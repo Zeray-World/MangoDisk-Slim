@@ -1,0 +1,27 @@
+{
+  "name": "mangodisk-slim",
+  "version": "2.1.1",
+  "private": true,
+  "type": "module",
+  "description": "MangoDisk slim build: scan, review and clean only",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "dev": "vite",
+    "build:frontend": "vite build",
+    "type-check": "vue-tsc --noEmit",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.12.1",
+    "vue": "^3.5.43",
+    "@tauri-apps/plugin-dialog": "^2.6.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.1",
+    "@types/node": "^24.19.1",
+    "@vitejs/plugin-vue": "^6.0.9",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.3",
+    "vue-tsc": "^3.3.12"
+  }
+}

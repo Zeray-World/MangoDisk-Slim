@@ -1,0 +1,19 @@
+# ========== 构建产物 ==========
+node_modules/
+target/
+dist/
+build/
+*.exe
+*.pdb
+*.obj
+
+# ========== 系统 / 编辑器 ==========
+desktop.ini
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+*.log
+*.tmp
+# CI 配置需要 workflow 权限才能推送，暂时排除
+.github/workflows/
