@@ -58,12 +58,21 @@ const released = computed(() => props.result?.releasedBytes ?? props.progress?.r
 const affected = computed(
   () => props.result?.affectedItemCount ?? props.progress?.affectedItemCount ?? 0
 );
-const failed = computed(() => props.result?.failedItemCount ?? 0);
+const failed = computed(() => {
+  const actions = props.result?.actions ?? [];
+  if (!actions.length) return props.result?.failedItemCount ?? 0;
+  // Cancelled rules are reported as blocked actions with one failed item each;
+  // they are not real failures and must not inflate the skipped counter.
+  return actions.reduce(
+    (total, action) => total + (action.reasonCode === 'cancelled' ? 0 : action.failedItemCount),
+    0
+  );
+});
 
 /** Per-rule breakdown of what was skipped, largest first. */
 const failedActions = computed(() =>
   (props.result?.actions ?? [])
-    .filter(action => action.failedItemCount > 0)
+    .filter(action => action.failedItemCount > 0 && action.reasonCode !== 'cancelled')
     .slice()
     .sort((a, b) => b.failedItemCount - a.failedItemCount)
 );
@@ -170,6 +179,10 @@ const footnote = computed(() => {
   }
   return failed.value ? '其余项已完成清理' : '';
 });
+
+/** Scan-preview bytes use logical file sizes; real free-space change can differ. */
+const estimateNote =
+  '数值按文件逻辑大小估算；实际释放可能因文件占用、权限、稀疏/压缩文件或硬链接而不同';
 </script>
 
 <template>
@@ -193,6 +206,13 @@ const footnote = computed(() => {
     </div>
 
     <p v-if="footnote" class="path" :title="footnote">{{ footnote }}</p>
+
+    <div v-if="phase === 'done'" class="compare">
+      <span>已选预计 {{ formatBytes(expectedBytes) }}</span>
+      <span>实际释放 {{ formatBytes(released) }}</span>
+      <span v-if="failed > 0">跳过 {{ formatCount(failed) }} 项</span>
+    </div>
+    <p v-if="phase === 'done'" class="estimate-note">{{ estimateNote }}</p>
 
     <div v-if="phase === 'done' && failed > 0" class="failures">
       <button class="failures-toggle" :aria-expanded="showFailures" @click="showFailures = !showFailures">
@@ -309,6 +329,26 @@ const footnote = computed(() => {
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.compare {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  color: var(--text-soft);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.estimate-note {
+  width: 100%;
+  max-width: 460px;
+  margin: -6px 0 0;
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: center;
 }
 
 .failures {

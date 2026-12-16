@@ -443,7 +443,17 @@ impl CleanupScanService {
             operation.cancelled(),
             worker_count,
             &filesystem_exclusions,
-        )?;
+        )
+        .map_err(|error| {
+            // A user-initiated cancellation is an expected outcome, not an
+            // operation failure. Keep the scheduler's string contract for the
+            // worker pool but translate it at the domain boundary.
+            if error == "scan cancelled" {
+                crate::shared::CoreError::operation_cancelled()
+            } else {
+                crate::shared::CoreError::operation_failed(error)
+            }
+        })?;
         let filesystem_scan_elapsed_ms = filesystem_scan_started.elapsed().as_millis() as u64;
         for rule_index in &plan.completed_without_io {
             let progress_path = plan.rules[*rule_index]

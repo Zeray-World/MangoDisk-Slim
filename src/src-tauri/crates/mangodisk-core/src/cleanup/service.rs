@@ -674,6 +674,7 @@ impl CleanupService {
             request.dry_run,
         );
         let mut actions = Vec::new();
+        let mut cancelled = false;
         if measured_rule_count > 0 {
             progress.finish_validation();
         }
@@ -682,6 +683,7 @@ impl CleanupService {
             progress.begin_rule();
             progress.emit(CleanupExecutionStage::Cleaning, Some(&rule.id));
             let action = if operation.ensure_not_cancelled().is_err() {
+                cancelled = true;
                 cancelled_action(
                     &rule.id,
                     CleanupActionKind::Delete,
@@ -733,32 +735,40 @@ impl CleanupService {
                     }
                 }
             };
+            if action.reason_code == Some(crate::cleanup::CleanupActionReason::Cancelled) {
+                cancelled = true;
+            }
             progress.record_action(&action);
             progress.emit(CleanupExecutionStage::Cleaning, Some(&rule.id));
             actions.push(action);
+            if cancelled {
+                break;
+            }
         }
-        let active_rule_roots = ownership_plan.active_rule_roots();
-        actions.extend(cleaners::execute_selected_with_progress(
-            cleaners::CleanerExecutionRequest {
-                rule_ids: &cleaner_rule_ids,
-                inventory: &applicability_context.inventory,
-                declared_roots: &active_rule_roots,
-                project_roots: &request.project_roots,
-                selected_volume_scope,
-                source_selections: &source_selection_policy,
-                dry_run: request.dry_run,
-                operation: &operation,
-                exclusions: &exclusions,
-            },
-            |rule_id, action| {
-                if let Some(action) = action {
-                    progress.record_action(action);
-                } else {
-                    progress.begin_rule();
-                }
-                progress.emit(CleanupExecutionStage::Cleaning, Some(rule_id));
-            },
-        ));
+        if !cancelled {
+            let active_rule_roots = ownership_plan.active_rule_roots();
+            actions.extend(cleaners::execute_selected_with_progress(
+                cleaners::CleanerExecutionRequest {
+                    rule_ids: &cleaner_rule_ids,
+                    inventory: &applicability_context.inventory,
+                    declared_roots: &active_rule_roots,
+                    project_roots: &request.project_roots,
+                    selected_volume_scope,
+                    source_selections: &source_selection_policy,
+                    dry_run: request.dry_run,
+                    operation: &operation,
+                    exclusions: &exclusions,
+                },
+                |rule_id, action| {
+                    if let Some(action) = action {
+                        progress.record_action(action);
+                    } else {
+                        progress.begin_rule();
+                    }
+                    progress.emit(CleanupExecutionStage::Cleaning, Some(rule_id));
+                },
+            ));
+        }
         let expected_bytes = actions.iter().map(|action| action.bytes_expected).sum();
         let released_bytes = actions.iter().map(|action| action.released_bytes).sum();
         let affected_item_count = actions

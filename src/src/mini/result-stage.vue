@@ -30,12 +30,25 @@ const visibleRules = computed(() =>
     .sort((left, right) => right.bytes - left.bytes)
 );
 
+/** Rules that can be ticked right now in this session. */
+const selectableNowRules = computed(() =>
+  visibleRules.value.filter(rule => rule.selectable && !lockedByAdmin(rule))
+);
+/** Selectable rules that still require elevation before they can be ticked. */
+const adminLockedRules = computed(() =>
+  visibleRules.value.filter(rule => rule.selectable && lockedByAdmin(rule))
+);
+/** Rules the scan could not fully measure or otherwise cannot be cleaned. */
+const unavailableRules = computed(() => visibleRules.value.filter(rule => !rule.selectable));
+
 const groups = computed(() => {
   const buckets = new Map<string, { rules: PresentedScanRuleResult[]; bytes: number }>();
   for (const rule of visibleRules.value) {
     const bucket = buckets.get(rule.group) ?? { rules: [], bytes: 0 };
     bucket.rules.push(rule);
-    bucket.bytes += rule.bytes;
+    if (rule.selectable && !lockedByAdmin(rule)) {
+      bucket.bytes += rule.bytes;
+    }
     buckets.set(rule.group, bucket);
   }
   return [...buckets.entries()]
@@ -58,7 +71,15 @@ const listedRules = computed(() => {
   return groups.value.find(group => group.id === activeGroup.value)?.rules ?? [];
 });
 
-const totalFoundBytes = computed(() => visibleRules.value.reduce((total, rule) => total + rule.bytes, 0));
+const selectableBytes = computed(() =>
+  selectableNowRules.value.reduce((total, rule) => total + rule.bytes, 0)
+);
+const adminLockedBytes = computed(() =>
+  adminLockedRules.value.reduce((total, rule) => total + rule.bytes, 0)
+);
+const unavailableBytes = computed(() =>
+  unavailableRules.value.reduce((total, rule) => total + rule.bytes, 0)
+);
 const selectedRules = computed(() => visibleRules.value.filter(rule => props.selected.has(rule.ruleId)));
 const selectedBytes = computed(() => selectedRules.value.reduce((total, rule) => total + rule.bytes, 0));
 /** Windows empties the Recycle Bin for good; nothing there is rebuilt later. */
@@ -128,7 +149,7 @@ function groupLabel(groupId: string): string {
     <aside class="rail">
       <button class="rail-item" :class="{ active: activeGroup === 'all' }" @click="toggleGroup('all')">
         <span class="rail-label">全部</span>
-        <span class="rail-bytes">{{ formatBytes(totalFoundBytes) }}</span>
+        <span class="rail-bytes">{{ formatBytes(selectableBytes) }}</span>
       </button>
       <button
         v-for="group in groups"
@@ -145,8 +166,14 @@ function groupLabel(groupId: string): string {
     <section class="content">
       <div class="summary">
         <div class="summary-main">
-          <strong>{{ formatCount(visibleRules.length) }}</strong> 项可清理 ·
-          <strong>{{ formatBytes(totalFoundBytes) }}</strong>
+          <strong>{{ formatCount(selectableNowRules.length) }}</strong> 项可清理 ·
+          <strong>预计 {{ formatBytes(selectableBytes) }}</strong>
+          <span v-if="adminLockedRules.length" class="summary-extra">
+            · 需管理员 {{ formatCount(adminLockedRules.length) }} 项（{{ formatBytes(adminLockedBytes) }}）
+          </span>
+          <span v-if="unavailableRules.length" class="summary-extra">
+            · 暂不可选 {{ formatCount(unavailableRules.length) }} 项（{{ formatBytes(unavailableBytes) }}）
+          </span>
           <span v-if="scan.missingCustomRootCount" class="missing">
             · {{ scan.missingCustomRootCount }} 个自定义路径当前不可用（磁盘未挂载或被移动）
           </span>
@@ -207,7 +234,7 @@ function groupLabel(groupId: string): string {
 
       <footer class="footer">
         <span class="selection">
-          已选 {{ formatCount(selectedRules.length) }} 项 · {{ formatBytes(selectedBytes) }}
+          已选 {{ formatCount(selectedRules.length) }} 项 · 预计 {{ formatBytes(selectedBytes) }}
         </span>
         <button class="clean" :disabled="!selectedRules.length || busy" @click="emit('clean')">
           清理选中项
@@ -290,6 +317,11 @@ function groupLabel(groupId: string): string {
 }
 
 .missing {
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.summary-extra {
   color: var(--text-faint);
   font-size: 11px;
 }

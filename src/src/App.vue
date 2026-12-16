@@ -317,6 +317,7 @@ async function startClean(): Promise<void> {
       }
     );
     result.value = cleanupResult(raw, resolveCleanupMessage);
+    stopped.value = raw.actions.some(action => action.reasonCode === 'cancelled');
     phase.value = 'done';
     // The report stays on screen: closing is the user's call, so a slow run that
     // ends quietly is not mistaken for a crash.
