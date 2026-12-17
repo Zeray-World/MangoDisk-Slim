@@ -104,7 +104,7 @@ export interface CleanupSourceDetail {
   bytes: number;
   fileCount: number;
   modifiedAtMs: number | null;
-  blockReason: 'requiresClose' | 'incompleteMeasurement' | null;
+  blockReason: 'requiresClose' | 'runningExecutable' | 'incompleteMeasurement' | null;
 }
 
 export type CleanupSourceSelectionMode = 'include' | 'exclude';

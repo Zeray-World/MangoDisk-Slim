@@ -62,6 +62,7 @@ pub fn run() {
             commands::cleanup::scan_cleanup_candidates,
             commands::cleanup::cancel_cleanup_scan,
             commands::cleanup::cancel_cleanup_execution,
+            commands::cleanup::close_cleanup_applications,
             commands::cleanup::execute_cleanup,
             commands::application_restart::restart_application_as_administrator,
             commands::app_state::app_privilege_state,

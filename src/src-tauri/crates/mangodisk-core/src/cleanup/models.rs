@@ -259,6 +259,9 @@ pub struct CleanupApplicationCloseIdentity {
 #[serde(rename_all = "camelCase")]
 pub enum CleanupSourceBlockReason {
     RequiresClose,
+    /// An executable inside this source is currently running and holds its
+    /// own files open. Deletion cannot succeed until that program exits.
+    RunningExecutable,
     /// The source contains entries that could not be measured without
     /// crossing an access or filesystem safety boundary. Other complete
     /// sources in the same rule may still remain selectable.

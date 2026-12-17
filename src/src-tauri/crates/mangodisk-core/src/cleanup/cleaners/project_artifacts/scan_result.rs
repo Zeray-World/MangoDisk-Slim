@@ -1,10 +1,89 @@
 use super::super::project_artifact_schema::ProjectArtifactRuleSource;
 use super::{ArtifactCandidate, CleanupSourceSummary};
+use crate::applications::catalog::ProcessSnapshot;
 use crate::{
     cleanup::{CleanupSourceDetail, RiskLevel, ScanItemStatus, ScanRuleResult},
     filesystem::metadata::display_path,
 };
 use std::collections::HashSet;
+
+/// Marks artifact candidates that contain a running executable. Windows keeps
+/// image files mapped without delete sharing, so such a tree can never be
+/// removed while the program runs, regardless of elevation. Naming the owning
+/// executable turns an opaque access-denied failure into an actionable fact.
+pub(super) fn apply_running_process_guard(
+    result: &mut ScanRuleResult,
+    candidates: &[ArtifactCandidate],
+    snapshot: Option<&Result<ProcessSnapshot, String>>,
+) {
+    let snapshot = match snapshot {
+        Some(Ok(snapshot)) => snapshot,
+        Some(Err(error)) => {
+            log::warn!(
+                "project_artifact_process_inspection_failed rule_id={} error={}",
+                result.rule_id,
+                mangodisk_platform::diagnostics::text(error)
+            );
+            return;
+        }
+        None => return,
+    };
+    let mut locked_sources = HashSet::new();
+    for candidate in candidates {
+        let names = snapshot.matching_processes_under(&candidate.path);
+        if names.is_empty() {
+            continue;
+        }
+        locked_sources.insert(display_path(&candidate.path));
+        for name in names {
+            if !result
+                .running_processes
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(&name))
+            {
+                result.running_processes.push(name);
+            }
+        }
+    }
+    if locked_sources.is_empty() {
+        return;
+    }
+    for source in &mut result.sources {
+        if locked_sources.contains(&source.path) && source.block_reason.is_none() {
+            source.block_reason =
+                Some(crate::cleanup::CleanupSourceBlockReason::RunningExecutable);
+        }
+    }
+    let is_selectable = |source: &&CleanupSourceDetail| {
+        source.block_reason.is_none()
+            || source.block_reason == Some(crate::cleanup::CleanupSourceBlockReason::RequiresClose)
+    };
+    if result.sources.iter().filter(is_selectable).count() == 0 {
+        result.selectable = false;
+        if result.status != ScanItemStatus::Limited {
+            result.status = ScanItemStatus::RequiresClose;
+        }
+    } else if result.selectable {
+        result.bytes = result
+            .sources
+            .iter()
+            .filter(is_selectable)
+            .map(|source| source.bytes)
+            .sum();
+        result.file_count = result
+            .sources
+            .iter()
+            .filter(is_selectable)
+            .map(|source| source.file_count)
+            .sum();
+    }
+    log::info!(
+        "project_artifact_running_executables_guarded rule_id={} locked_source_count={} process_count={}",
+        result.rule_id,
+        locked_sources.len(),
+        result.running_processes.len()
+    );
+}
 
 pub(super) fn scan_result(
     rule: &ProjectArtifactRuleSource,

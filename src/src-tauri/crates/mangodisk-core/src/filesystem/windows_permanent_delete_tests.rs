@@ -147,7 +147,7 @@ fn cancellable_directory_delete_retains_a_locked_child() {
 }
 
 #[test]
-fn cancellable_directory_delete_rejects_a_new_junction() {
+fn cancellable_directory_delete_unlinks_a_new_junction_without_following_it() {
     let unique = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -177,16 +177,66 @@ fn cancellable_directory_delete_rejects_a_new_junction() {
         .expect("mklink should create the late junction");
     assert!(output.status.success(), "create the late junction fixture");
 
-    let error = delete_directory_tree_permanently_with_cancellation(prepared, 0, 0, &|| false)
-        .expect_err("a new junction must stop cancellable directory deletion");
+    let outcome = delete_directory_tree_permanently_with_cancellation(prepared, 0, 0, &|| false)
+        .expect("the junction entry itself should be unlinked without touching its target");
 
+    assert_eq!(outcome.released_bytes(), 0);
+    assert_eq!(outcome.affected_item_count(), 0);
     assert!(
-        error.to_string().contains("link or reparse point"),
-        "the failure must retain the safety reason"
+        !directory.exists(),
+        "the cleanup root containing only the junction should be removed"
     );
-    assert!(directory.exists(), "the cleanup root must remain in place");
+    assert!(
+        fs::symlink_metadata(&junction).is_err(),
+        "the junction entry must be removed"
+    );
     assert!(
         protected_file.exists(),
         "the junction target must never be traversed or deleted"
     );
+    assert_eq!(
+        fs::read(&protected_file).expect("the junction target content must remain readable"),
+        b"protected"
+    );
+}
+
+#[test]
+fn cancellable_directory_delete_removes_unlocked_siblings_of_a_locked_file() {
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let sandbox = std::env::temp_dir().join(format!(
+        "MangoDisk-Partial-Delete-{}-{unique}",
+        std::process::id()
+    ));
+    let directory = sandbox.join("directory");
+    let locked_path = directory.join("locked.bin");
+    let removable = directory.join("removable.bin");
+    fs::create_dir_all(&directory).expect("create the partial deletion fixture");
+    fs::write(&locked_path, b"locked payload").expect("write the locked fixture");
+    fs::write(&removable, b"removable payload").expect("write the removable fixture");
+    let locked = OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&locked_path)
+        .expect("lock one fixture file without delete sharing");
+
+    let prepared = prepare_path_for_permanent_delete(&directory)
+        .expect("prepare the partially locked directory");
+    let error = delete_directory_tree_permanently_with_cancellation(prepared, 0, 0, &|| false)
+        .expect_err("the locked file must keep the operation partial");
+
+    assert!(error.is_partial(), "removed siblings must be reported as partial");
+    assert_eq!(error.released_bytes(), b"removable payload".len() as u64);
+    assert_eq!(error.affected_item_count(), 1);
+    assert!(
+        !removable.exists(),
+        "an unlocked sibling must still be removed"
+    );
+    assert!(locked_path.exists(), "the locked file must remain in place");
+    assert!(directory.exists(), "the surviving directory must remain visible");
+
+    drop(locked);
+    fs::remove_dir_all(&sandbox).expect("remove the partial deletion fixture");
 }

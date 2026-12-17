@@ -6,6 +6,7 @@ use super::{ProjectExecutionRequest, RulePlan};
 #[cfg(test)]
 use crate::cleanup::source_selection::SourceSelectionPolicy;
 use crate::{
+    applications::catalog::ProcessSnapshot,
     cleanup::{
         codex_worktrees, exclusions::CleanupExclusions, source_selection::SourceScope,
         CleanupActionKind, CleanupActionReason, CleanupActionResult, CleanupActionStatus,
@@ -193,6 +194,33 @@ pub(super) fn execute_rule_with_process_check(
     exclusions: &CleanupExclusions,
     process_check: &dyn Fn() -> Result<Vec<String>, String>,
 ) -> CleanupActionResult {
+    // Capture process paths once per rule; every candidate is compared against
+    // the same live snapshot taken immediately before deletion begins.
+    let artifact_processes = (!dry_run).then(ProcessSnapshot::capture);
+    execute_rule_with_process_checks(
+        rule,
+        source_scope,
+        dry_run,
+        operation,
+        exclusions,
+        process_check,
+        &|path| match artifact_processes.as_ref() {
+            Some(Ok(snapshot)) => Ok(snapshot.matching_processes_under(path)),
+            Some(Err(error)) => Err(error.clone()),
+            None => Err("process inspection was not performed".to_string()),
+        },
+    )
+}
+
+fn execute_rule_with_process_checks(
+    rule: &RulePlan,
+    source_scope: Option<&SourceScope>,
+    dry_run: bool,
+    operation: &OperationGuard,
+    exclusions: &CleanupExclusions,
+    process_check: &dyn Fn() -> Result<Vec<String>, String>,
+    artifact_process_check: &dyn Fn(&std::path::Path) -> Result<Vec<String>, String>,
+) -> CleanupActionResult {
     if source_scope.is_some_and(|scope| {
         scope
             .validate_known_paths(
@@ -320,6 +348,45 @@ pub(super) fn execute_rule_with_process_check(
                     );
                     continue;
                 }
+            }
+        }
+        // Executables installed inside an artifact tree (for example a
+        // desktop runtime's node_modules) stay mapped by the kernel while
+        // running. Report the owning executable before attempting deletion;
+        // elevation cannot override a mapped image's sharing mode.
+        match artifact_process_check(&candidate.path) {
+            Ok(names) if names.is_empty() => {}
+            Ok(names) => {
+                failed_item_count += 1;
+                blocked_item_count += 1;
+                for name in names {
+                    if !running_processes
+                        .iter()
+                        .any(|existing| existing.eq_ignore_ascii_case(&name))
+                    {
+                        running_processes.push(name);
+                    }
+                }
+                log::info!(
+                    "project_artifact_delete_skipped operation_id={} rule_id={} path={} reason=runningExecutableUnderArtifact process_count={}",
+                    operation.id(),
+                    rule.source.id,
+                    diagnostic_path(&candidate.path),
+                    running_processes.len()
+                );
+                continue;
+            }
+            Err(error) => {
+                failed_item_count += 1;
+                preflight_failed_count += 1;
+                log::warn!(
+                    "project_artifact_delete_skipped operation_id={} rule_id={} path={} reason=artifactProcessInspectionFailed error={}",
+                    operation.id(),
+                    rule.source.id,
+                    diagnostic_path(&candidate.path),
+                    mangodisk_platform::diagnostics::text(&error)
+                );
+                continue;
             }
         }
         let live = measure_directory(&candidate.path, &|| {

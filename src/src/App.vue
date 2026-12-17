@@ -11,6 +11,8 @@ import { STANDARD_CLEANUP_SCAN_SCOPE, type CleanupScanScope } from '@/lib/models
 import type { TraversalProgress } from '@/lib/models/presentation/progress';
 import type { VolumeInfo } from '@/lib/models/storage/volume';
 import { CleanupService } from '@/lib/services/cleanup/cleanup-service';
+import type { ApplicationCloseBatchResult } from '@/lib/models/applications/application-close';
+import { ask } from '@tauri-apps/plugin-dialog';
 import { cleanupResult, snapshot } from '@/lib/utils/cleanup/cleanup-rule-text';
 import CleanStage from '@/mini/clean-stage.vue';
 import CustomStage from '@/mini/custom-stage.vue';
@@ -298,6 +300,38 @@ async function startClean(): Promise<void> {
   phase.value = 'cleaning';
   execProgress.value = null;
   try {
+    // Rules that declare a close requirement are refused by Core while their
+    // applications are running. Ask those applications to exit first, then
+    // fall back to a verified force close for helpers that stayed behind.
+    // Project artifact rules are excluded: their optional close requirement
+    // targets Codex writers, not a cache-owning application.
+    const closeTargets = selectedRules.filter(
+      rule => rule.requiresAppClose && rule.runningProcesses.length > 0 && !rule.ruleId.startsWith('project.')
+    );
+    if (closeTargets.length) {
+      const names = closeTargets
+        .map(rule => {
+          const processes = [...new Set(rule.runningProcesses.filter(Boolean))];
+          return processes.length ? `${rule.name}（${processes.join('、')}）` : rule.name;
+        })
+        .join('、');
+      const confirmed = await ask(
+        `清理这些项目需要先退出正在运行的应用：${names}。\n\n现在关闭它们吗？未保存的内容可能丢失。选择“否”将跳过这些项目，其余项目照常清理。`,
+        { title: '需要关闭应用', kind: 'warning', okLabel: '关闭并继续清理', cancelLabel: '跳过这些项目' }
+      ).catch(() => false);
+      if (confirmed) {
+        try {
+          const closeIds = closeTargets.map(rule => rule.ruleId);
+          let closed: ApplicationCloseBatchResult = await CleanupService.closeApplications(closeIds, 'graceful');
+          if (closed.remainingProcessCount > 0) {
+            closed = await CleanupService.closeApplications(closeIds, 'force');
+          }
+        } catch {
+          // Closing is best effort. Execution still re-checks live processes and
+          // reports any rule whose application could not be stopped truthfully.
+        }
+      }
+    }
     const cleanScope: CleanupScanScope = customScanRules.value.length
       ? {
           mode: 'custom',

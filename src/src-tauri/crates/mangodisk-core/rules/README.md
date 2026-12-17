@@ -21,6 +21,14 @@ The in-app privileged check remains limited to previous Windows installations. E
 does not bypass locked files, ACLs, reparse-point checks, or verification. Item failures retain bounded path, stage,
 and native-error diagnostics.
 
+Cancellable directory-tree removal is best effort for ordinary entry failures. A file held open
+without delete sharing is reported with its native error while unlocked siblings are still
+removed, and the outcome records only verified removals. Symbolic links and Windows junctions
+are unlinked themselves without traversing their targets; cloud placeholders and other reparse
+types still stop removal. Cancellation and name-exclusion violations stop traversal immediately.
+Project artifact previews and execution also refuse candidates that contain a running executable
+and name the owning process, because a mapped image cannot be deleted even with elevation.
+
 The opt-in Windows system-temporary-file cleaner owns only the native Windows
 directory's `SystemTemp` child. It preserves the root, directories, read-only
 files, links/reparse points, and files modified within the last seven days.

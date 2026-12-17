@@ -1,4 +1,7 @@
-use mangodisk_core::{CleanupRequest, CleanupResult, CleanupScanResult, CleanupScanService, CleanupService};
+use mangodisk_core::{
+    ApplicationCloseBatchResult, CleanupApplicationCloseRequest, CleanupRequest, CleanupResult,
+    CleanupScanResult, CleanupScanService, CleanupService,
+};
 use mangodisk_core::{ScanExclusionOptions, ScanNameExclusion};
 use serde::Deserialize;
 
@@ -75,6 +78,19 @@ pub fn cancel_cleanup_scan() {
 #[tauri::command]
 pub fn cancel_cleanup_execution() {
     CleanupService::cancel();
+}
+
+/// Closes only the applications named by trusted rule definitions. The WebView
+/// submits stable rule IDs and a close mode; executable names never cross the
+/// boundary, so this cannot become an arbitrary process-termination primitive.
+#[tauri::command]
+pub async fn close_cleanup_applications(
+    request: CleanupApplicationCloseRequest,
+) -> CommandResult<ApplicationCloseBatchResult> {
+    run_blocking("close_cleanup_applications", move || {
+        CleanupService::close_applications(request)
+    })
+    .await
 }
 
 #[tauri::command]

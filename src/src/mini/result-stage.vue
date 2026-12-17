@@ -221,6 +221,9 @@ function groupLabel(groupId: string): string {
           <div v-if="expandedRuleId === rule.ruleId" class="row-detail">
             <p v-if="rule.description" class="detail-line">{{ rule.description }}</p>
             <p v-if="rule.impact" class="detail-line muted">影响：{{ rule.impact }}</p>
+            <p v-if="rule.runningProcesses.length" class="detail-line muted">
+              正在运行、会占用这里的程序：{{ rule.runningProcesses.join('、') }}
+            </p>
             <ul class="paths">
               <li v-for="path in sourceList(rule)" :key="path" :title="path">{{ path }}</li>
               <li v-if="rule.sourceCount > sourceList(rule).length" class="muted">

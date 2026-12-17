@@ -22,6 +22,8 @@ pub(crate) struct ApplicationInventory {
 pub(crate) struct ProcessSnapshot {
     running_processes: HashSet<String>,
     running_executable_paths: HashSet<String>,
+    /// Normalized executable path key -> original executable file name.
+    running_executable_entries: HashMap<String, String>,
     unresolved_process_names: HashSet<String>,
     pub(crate) process_count: usize,
 }
@@ -96,6 +98,31 @@ impl ProcessSnapshot {
         self.running_executable_paths.contains(&normalized)
     }
 
+    /// Returns the names of running executables that reside at or below `root`.
+    ///
+    /// This attributes locks on build artifacts to the process that owns the
+    /// executable, such as a development tool running from an installed
+    /// runtime's `node_modules`. Processes without a resolved executable path
+    /// are never guessed into a directory.
+    pub(crate) fn matching_processes_under(&self, root: &std::path::Path) -> Vec<String> {
+        let root_key = executable_path_key(root);
+        let prefix = if root_key.ends_with('\\') || root_key.ends_with('/') {
+            root_key.clone()
+        } else {
+            let separator = if cfg!(windows) { '\\' } else { '/' };
+            format!("{root_key}{separator}")
+        };
+        let mut matches = self
+            .running_executable_entries
+            .iter()
+            .filter(|(path, _)| *path == &root_key || path.starts_with(&prefix))
+            .map(|(_, name)| name.clone())
+            .collect::<Vec<_>>();
+        matches.sort_by_key(|value| value.to_ascii_lowercase());
+        matches.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
+        matches
+    }
+
     #[cfg(test)]
     pub(crate) fn from_process_names(processes: Vec<String>) -> Self {
         Self::from_process_identities(
@@ -135,6 +162,19 @@ impl ProcessSnapshot {
             .filter_map(|process| process.executable_path.as_ref())
             .map(|path| executable_path_key(path))
             .collect();
+        let mut running_executable_entries = HashMap::new();
+        for process in &processes {
+            let Some(path) = process.executable_path.as_ref() else {
+                continue;
+            };
+            let key = executable_path_key(path);
+            let name = if process.executable_name.is_empty() {
+                portable_path_file_name(path).unwrap_or_else(|| key.clone())
+            } else {
+                process.executable_name.clone()
+            };
+            running_executable_entries.entry(key).or_insert(name);
+        }
         let unresolved_process_names = processes
             .iter()
             .filter(|process| process.executable_path.is_none())
@@ -147,6 +187,7 @@ impl ProcessSnapshot {
         Self {
             running_processes,
             running_executable_paths,
+            running_executable_entries,
             unresolved_process_names,
             process_count,
         }
@@ -831,5 +872,39 @@ mod icon_tests {
             ]),
             Some(&PathBuf::from("C:/Program Files/Sogou/app_sogou.ico"))
         );
+    }
+
+    #[test]
+    fn process_lookup_attributes_running_executables_under_an_artifact_root() {
+        let root = std::env::temp_dir().join("MangoDisk-Process-Under-Artifact");
+        let artifact = root.join("runtime/node_modules");
+        let nested = artifact.join("@vendor/tool/native/bin/tool.exe");
+        let sibling = root.join("runtime/node_modules-other/tool.exe");
+        let snapshot = ProcessSnapshot::from_process_identities(vec![
+            RunningProcessIdentity {
+                executable_name: "tool.exe".to_string(),
+                executable_path: Some(nested),
+            },
+            RunningProcessIdentity {
+                executable_name: "tool.exe".to_string(),
+                executable_path: Some(sibling),
+            },
+            RunningProcessIdentity {
+                executable_name: "unresolved.exe".to_string(),
+                executable_path: None,
+            },
+        ]);
+
+        assert_eq!(
+            snapshot.matching_processes_under(&artifact),
+            vec!["tool.exe".to_string()],
+            "only executables inside the artifact root may be attributed to it"
+        );
+        assert!(snapshot
+            .matching_processes_under(&root.join("runtime"))
+            .contains(&"tool.exe".to_string()));
+        assert!(snapshot
+            .matching_processes_under(&root.join("other"))
+            .is_empty());
     }
 }

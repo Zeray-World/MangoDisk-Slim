@@ -3,9 +3,12 @@
 
 use self::planning::build_plan_with_progress;
 use self::root_discovery::configured_codex_home;
-use self::scan_result::{apply_codex_process_guard, cleanup_source_details, scan_result};
+use self::scan_result::{
+    apply_codex_process_guard, apply_running_process_guard, cleanup_source_details, scan_result,
+};
 use super::project_artifact_schema::{parse_catalog, ProjectArtifactRuleSource};
 use crate::{
+    applications::catalog::ProcessSnapshot,
     cleanup::{
         codex_worktrees, exclusions::CleanupExclusions, measurement::MeasureResult,
         source_selection::SourceSelectionPolicy, CleanupSourceDetail, ScanItemStatus,
@@ -190,6 +193,13 @@ pub(super) fn preview_all(
                 .flat_map(|rule| &rule.candidates)
                 .any(|candidate| candidate.codex_checkout.is_some())
                 .then(codex_worktrees::blocking_processes);
+            let artifact_processes = plan
+                .rules
+                .iter()
+                .flat_map(|rule| &rule.candidates)
+                .next()
+                .is_some()
+                .then(ProcessSnapshot::capture);
             let results = plan
                 .rules
                 .iter()
@@ -251,6 +261,11 @@ pub(super) fn preview_all(
                         cleanup_source_details(&rule.candidates),
                     );
                     apply_codex_process_guard(&mut result, &rule.candidates, processes.as_ref());
+                    apply_running_process_guard(
+                        &mut result,
+                        &rule.candidates,
+                        artifact_processes.as_ref(),
+                    );
                     result
                 })
                 .collect();

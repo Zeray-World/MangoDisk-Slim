@@ -6,6 +6,9 @@ use std::{
     thread,
 };
 
+#[cfg(windows)]
+use std::os::windows::fs::FileTypeExt;
+
 use mangodisk_platform::{current_platform, Platform};
 
 use super::{deletion_entry_io, PermanentDeleteOutcome, RemovalFailure};
@@ -27,10 +30,14 @@ const MAX_PARALLEL_DELETE_WORKERS: usize = 4;
 ///
 /// `remove_dir_all` has no cancellation hook, which is unacceptable for the
 /// large small-file trees most likely to be cancelled. The traversal uses
-/// `symlink_metadata` and the platform link-like policy. Unix symbolic-link
-/// entries are unlinked without following their targets. Other link-like
-/// entries, including Windows reparse points, stop deletion and leave the
-/// remainder in place.
+/// `symlink_metadata` and the platform link-like policy. Symbolic-link entries,
+/// including Windows junctions, are unlinked without following their targets.
+/// Other link-like entries, such as cloud placeholders, are left in place.
+///
+/// Removal is best effort: an entry that cannot be removed (for example a file
+/// held open by another process) is reported, while its siblings are still
+/// processed. Cancellation and exclusion violations stop immediately. When any
+/// entry survives, the error carries the outcome accumulated so far.
 pub(super) fn remove_directory_tree_cancellable(
     root: &Path,
     is_cancelled: &(dyn Fn() -> bool + Sync),
@@ -81,6 +88,20 @@ fn remove_directory_tree_entry_with_metadata(
         outcome.had_irreversible_mutation = true;
         return Ok(());
     }
+    #[cfg(windows)]
+    if metadata.file_type().is_symlink() {
+        // Package stores such as pnpm place directory junctions inside their
+        // cache tree. Removing the reparse entry itself never touches the
+        // target; directory links require remove_dir, file links remove_file.
+        let removal = if metadata.file_type().is_symlink_dir() {
+            fs::remove_dir(path)
+        } else {
+            fs::remove_file(path)
+        };
+        deletion_entry_io(path, "unlink", removal)?;
+        outcome.had_irreversible_mutation = true;
+        return Ok(());
+    }
     if current_platform().is_link_like(&metadata) {
         return Err(std::io::Error::other(
             "a link or reparse point appeared during directory tree deletion",
@@ -100,6 +121,7 @@ fn remove_directory_tree_entry_with_metadata(
         ));
     }
 
+    let mut first_error: Option<std::io::Error> = None;
     for entry in deletion_entry_io(path, "read_directory", fs::read_dir(path))? {
         if is_cancelled() {
             return Err(std::io::Error::new(
@@ -107,14 +129,32 @@ fn remove_directory_tree_entry_with_metadata(
                 "directory tree deletion cancelled",
             ));
         }
-        let entry = deletion_entry_io(path, "read_entry", entry)?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                record_first_error(
+                    &mut first_error,
+                    deletion_entry_io(path, "read_entry", Err::<(), _>(error)).unwrap_err(),
+                );
+                continue;
+            }
+        };
         let child = entry.path();
-        let metadata = deletion_entry_io(&child, "metadata", entry.metadata())?;
-        if metadata.is_dir() {
+        let metadata = match entry.metadata() {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                record_first_error(
+                    &mut first_error,
+                    deletion_entry_io(&child, "metadata", Err::<(), _>(error)).unwrap_err(),
+                );
+                continue;
+            }
+        };
+        let result = if metadata.is_dir() {
             // Directory recursion must recheck the live link/reparse type. File
             // unlink never follows its target; Windows enumeration metadata
             // avoids another file metadata query without weakening that boundary.
-            remove_directory_tree_entry(&child, is_cancelled, outcome, names)?;
+            remove_directory_tree_entry(&child, is_cancelled, outcome, names)
         } else {
             if is_cancelled() {
                 return Err(directory_contents_cancelled_error());
@@ -125,7 +165,13 @@ fn remove_directory_tree_entry_with_metadata(
                 is_cancelled,
                 outcome,
                 names,
-            )?;
+            )
+        };
+        if let Err(error) = result {
+            if is_fatal_traversal_error(&error) {
+                return Err(error);
+            }
+            record_first_error(&mut first_error, error);
         }
     }
     if is_cancelled() {
@@ -133,6 +179,10 @@ fn remove_directory_tree_entry_with_metadata(
             std::io::ErrorKind::Interrupted,
             "directory tree deletion cancelled",
         ));
+    }
+    if let Some(error) = first_error {
+        // Keep this directory so surviving entries stay at their original paths.
+        return Err(error);
     }
     deletion_entry_io(path, "remove_directory", fs::remove_dir(path))?;
     outcome.had_irreversible_mutation = true;
@@ -173,6 +223,18 @@ fn remove_directory_contents_entry(
         outcome.had_irreversible_mutation = true;
         return Ok(true);
     }
+    #[cfg(windows)]
+    if metadata.file_type().is_symlink() {
+        // Remove only the link entry; its target stays untouched.
+        let removal = if metadata.file_type().is_symlink_dir() {
+            fs::remove_dir(path)
+        } else {
+            fs::remove_file(path)
+        };
+        deletion_entry_io(path, "unlink", removal)?;
+        outcome.had_irreversible_mutation = true;
+        return Ok(true);
+    }
     if current_platform().is_link_like(&metadata) {
         return Err(std::io::Error::other(
             "a link or reparse point appeared during directory contents deletion",
@@ -193,14 +255,29 @@ fn remove_directory_contents_entry(
     }
 
     let mut entries = deletion_entry_io(path, "read_directory", fs::read_dir(path))?;
+    let mut first_error: Option<std::io::Error> = None;
     let mut had_entry = false;
     let mut all_removed = true;
     loop {
-        let batch = entries
-            .by_ref()
-            .take(PARALLEL_DELETE_BATCH_SIZE)
-            .map(|entry| entry.map(|entry| entry.path()))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut batch = Vec::new();
+        let mut read_failed = false;
+        while batch.len() < PARALLEL_DELETE_BATCH_SIZE {
+            match entries.next() {
+                None => break,
+                Some(Ok(entry)) => batch.push(entry.path()),
+                Some(Err(error)) => {
+                    record_first_error(
+                        &mut first_error,
+                        deletion_entry_io(path, "read_entry", Err::<(), _>(error)).unwrap_err(),
+                    );
+                    read_failed = true;
+                    break;
+                }
+            }
+        }
+        if read_failed {
+            all_removed = false;
+        }
         if batch.is_empty() {
             break;
         }
@@ -210,24 +287,42 @@ fn remove_directory_contents_entry(
             outcome.add(result.outcome);
             all_removed &= result.all_removed;
             if let Some(error) = result.error {
-                return Err(error);
+                if is_fatal_traversal_error(&error) {
+                    return Err(error);
+                }
+                record_first_error(&mut first_error, error);
             }
         } else {
             for child in batch {
                 if is_cancelled() {
                     return Err(directory_contents_cancelled_error());
                 }
-                if !remove_directory_contents_entry(&child, is_cancelled, outcome, allow_parallel)?
+                match remove_directory_contents_entry(&child, is_cancelled, outcome, allow_parallel)
                 {
-                    all_removed = false;
+                    Ok(removed) => all_removed &= removed,
+                    Err(error) => {
+                        if is_fatal_traversal_error(&error) {
+                            return Err(error);
+                        }
+                        record_first_error(&mut first_error, error);
+                        all_removed = false;
+                    }
                 }
             }
         }
+        if read_failed {
+            break;
+        }
     }
-    if had_entry && all_removed {
+    if had_entry && all_removed && first_error.is_none() {
         deletion_entry_io(path, "remove_directory", fs::remove_dir(path))?;
         outcome.had_irreversible_mutation = true;
         return Ok(true);
+    }
+    if let Some(error) = first_error {
+        // Surviving children keep this directory in place; the caller decides
+        // whether to continue with siblings.
+        return Err(error);
     }
     Ok(false)
 }
@@ -278,9 +373,13 @@ fn remove_directory_entries_parallel(
                         ) {
                             Ok(removed) => result.all_removed &= removed,
                             Err(error) => {
-                                stopped.store(true, Ordering::Relaxed);
-                                result.error = Some(error);
-                                break;
+                                if is_fatal_traversal_error(&error) {
+                                    stopped.store(true, Ordering::Relaxed);
+                                    result.error = Some(error);
+                                    break;
+                                }
+                                result.all_removed = false;
+                                record_first_error(&mut result.error, error);
                             }
                         }
                     }
@@ -341,8 +440,12 @@ fn remove_directory_entries_serial(
         ) {
             Ok(removed) => result.all_removed &= removed,
             Err(error) => {
-                result.error = Some(error);
-                break;
+                if is_fatal_traversal_error(&error) {
+                    result.error = Some(error);
+                    break;
+                }
+                result.all_removed = false;
+                record_first_error(&mut result.error, error);
             }
         }
     }
@@ -354,4 +457,19 @@ fn directory_contents_cancelled_error() -> std::io::Error {
         std::io::ErrorKind::Interrupted,
         "directory contents deletion cancelled",
     )
+}
+
+/// Records the first failure without hiding later successful removals.
+fn record_first_error(slot: &mut Option<std::io::Error>, error: std::io::Error) {
+    if slot.is_none() {
+        *slot = Some(error);
+    }
+}
+
+/// Cancellation and exclusion violations end traversal immediately. Ordinary
+/// entry failures are isolated so the remaining siblings can still be removed.
+fn is_fatal_traversal_error(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::Interrupted
+        || (error.kind() == std::io::ErrorKind::Other
+            && error.to_string().contains("excluded name appeared"))
 }

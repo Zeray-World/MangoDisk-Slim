@@ -84,6 +84,9 @@ function failureReason(action: PresentedCleanupActionResult): string {
     const listed = reason ?? '部分文件被占用';
     return `${listed}（${processes.join('、')}）`;
   }
+  if (action.reasonCode === 'itemsSkipped' && action.releasedBytes > 0) {
+    return '其余文件已清理；部分文件被占用或无权访问，已跳过';
+  }
   return reason ?? '部分文件未能删除，已跳过';
 }
 
