@@ -12,8 +12,8 @@ import type { TraversalProgress } from '@/lib/models/presentation/progress';
 import type { VolumeInfo } from '@/lib/models/storage/volume';
 import { CleanupService } from '@/lib/services/cleanup/cleanup-service';
 import type { ApplicationCloseBatchResult } from '@/lib/models/applications/application-close';
-import { ask } from '@tauri-apps/plugin-dialog';
 import { cleanupResult, snapshot } from '@/lib/utils/cleanup/cleanup-rule-text';
+import { buildCloseAppItems, type CloseAppItem } from '@/mini/close-apps';
 import CleanStage from '@/mini/clean-stage.vue';
 import CustomStage from '@/mini/custom-stage.vue';
 import {
@@ -28,6 +28,7 @@ import {
   type CustomCleanupDocument,
   type CustomRuleRecord,
 } from '@/mini/custom-rules';
+import MdCloseApps from '@/mini/md-close-apps.vue';
 import MdStarReminder from '@/mini/md-star-reminder.vue';
 import { formatBytes, resolveCleanupMessage } from '@/mini/presentation';
 import ResultStage from '@/mini/result-stage.vue';
@@ -85,6 +86,11 @@ const customScanId = ref<number | null>(null);
 const starReminder = ref<StarReminderState | null>(null);
 const showStarReminder = ref(false);
 const starReminderIcon = ref<string | null>(null);
+// Pre-clean application close checklist: rules stay pending until the user
+// decides which running applications they are willing to close.
+const closeItems = ref<CloseAppItem[] | null>(null);
+const pendingCleanRuleIds = ref<string[]>([]);
+const closeBusy = ref(false);
 
 const customIcons = computed<Record<string, string>>(() => {
   const icons: Record<string, string> = {};
@@ -109,7 +115,8 @@ const disabledRuleIds = computed(() => {
 
 const activeCustomRules = computed(() => customRules.value.filter(rule => rule.enabled));
 
-const busy = (): boolean => phase.value === 'scanning' || phase.value === 'cleaning';
+const busy = (): boolean =>
+  phase.value === 'scanning' || phase.value === 'cleaning' || closeBusy.value || closeItems.value !== null;
 
 /** Command errors carry a stable `code`; only transport failures stay raw. */
 function describeError(failure: unknown): string {
@@ -311,6 +318,27 @@ async function startClean(): Promise<void> {
   );
   if (!cleanable.length) return;
   error.value = '';
+  const selectedRules = (scan.value?.rules ?? []).filter(rule => cleanable.includes(rule.ruleId));
+  // Rules that declare a close requirement are refused by Core while their
+  // applications are running. Project artifact rules are excluded: their
+  // optional close requirement targets Codex writers, not a cache owner.
+  const closeTargets = selectedRules.filter(
+    rule => rule.requiresAppClose && rule.runningProcesses.length > 0 && !rule.ruleId.startsWith('project.')
+  );
+  if (closeTargets.length) {
+    pendingCleanRuleIds.value = cleanable;
+    closeItems.value = buildCloseAppItems(
+      closeTargets,
+      scan.value?.applicationCloseIdentities ?? []
+    );
+    return;
+  }
+  await executeClean(cleanable);
+}
+
+async function executeClean(cleanable: string[]): Promise<void> {
+  if (!cleanable.length) return;
+  error.value = '';
   cleanCancelRequested.value = false;
   stopped.value = false;
   const selectedRules = (scan.value?.rules ?? []).filter(rule => cleanable.includes(rule.ruleId));
@@ -319,38 +347,6 @@ async function startClean(): Promise<void> {
   phase.value = 'cleaning';
   execProgress.value = null;
   try {
-    // Rules that declare a close requirement are refused by Core while their
-    // applications are running. Ask those applications to exit first, then
-    // fall back to a verified force close for helpers that stayed behind.
-    // Project artifact rules are excluded: their optional close requirement
-    // targets Codex writers, not a cache-owning application.
-    const closeTargets = selectedRules.filter(
-      rule => rule.requiresAppClose && rule.runningProcesses.length > 0 && !rule.ruleId.startsWith('project.')
-    );
-    if (closeTargets.length) {
-      const names = closeTargets
-        .map(rule => {
-          const processes = [...new Set(rule.runningProcesses.filter(Boolean))];
-          return processes.length ? `${rule.name}（${processes.join('、')}）` : rule.name;
-        })
-        .join('、');
-      const confirmed = await ask(
-        `清理这些项目需要先退出正在运行的应用：${names}。\n\n现在关闭它们吗？未保存的内容可能丢失。选择“否”将跳过这些项目，其余项目照常清理。`,
-        { title: '需要关闭应用', kind: 'warning', okLabel: '关闭并继续清理', cancelLabel: '跳过这些项目' }
-      ).catch(() => false);
-      if (confirmed) {
-        try {
-          const closeIds = closeTargets.map(rule => rule.ruleId);
-          let closed: ApplicationCloseBatchResult = await CleanupService.closeApplications(closeIds, 'graceful');
-          if (closed.remainingProcessCount > 0) {
-            closed = await CleanupService.closeApplications(closeIds, 'force');
-          }
-        } catch {
-          // Closing is best effort. Execution still re-checks live processes and
-          // reports any rule whose application could not be stopped truthfully.
-        }
-      }
-    }
     const cleanScope: CleanupScanScope = customScanRules.value.length
       ? {
           mode: 'custom',
@@ -385,6 +381,51 @@ async function startClean(): Promise<void> {
     error.value = describeError(failure);
     phase.value = 'result';
   }
+}
+
+function cancelCloseApps(): void {
+  if (closeBusy.value) return;
+  closeItems.value = null;
+  pendingCleanRuleIds.value = [];
+}
+
+async function confirmCloseApps(ruleIdsToClose: string[]): Promise<void> {
+  const items = closeItems.value;
+  const pending = pendingCleanRuleIds.value;
+  if (!items || closeBusy.value) return;
+  const closeableRuleIds = new Set(items.flatMap(item => item.ruleIds));
+  const requested = new Set(ruleIdsToClose);
+  const skipped = new Set([...closeableRuleIds].filter(ruleId => !requested.has(ruleId)));
+  const remaining = pending.filter(ruleId => !skipped.has(ruleId));
+  error.value = '';
+  closeBusy.value = true;
+  try {
+    if (requested.size) {
+      try {
+        // Ask checked applications to exit first, then fall back to a verified
+        // force close for helpers that stayed behind.
+        let closed: ApplicationCloseBatchResult = await CleanupService.closeApplications(
+          [...requested],
+          'graceful'
+        );
+        if (closed.remainingProcessCount > 0) {
+          closed = await CleanupService.closeApplications([...requested], 'force');
+        }
+      } catch {
+        // Closing is best effort. Execution still re-checks live processes and
+        // reports any rule whose application could not be stopped truthfully.
+      }
+    }
+  } finally {
+    closeBusy.value = false;
+    closeItems.value = null;
+    pendingCleanRuleIds.value = [];
+  }
+  if (!remaining.length) {
+    error.value = '已保留所选应用，相关清理项本次跳过。';
+    return;
+  }
+  await executeClean(remaining);
 }
 
 async function cancelClean(): Promise<void> {
@@ -422,6 +463,13 @@ async function elevate(): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (closeItems.value) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelCloseApps();
+    }
+    return;
+  }
   if (showStarReminder.value) return;
   if (event.key === 'Enter' && phase.value === 'idle') {
     event.preventDefault();
@@ -559,6 +607,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
     />
 
     <p v-if="error && phase === 'result'" class="toast">{{ error }}</p>
+
+    <MdCloseApps
+      v-if="closeItems"
+      :items="closeItems"
+      :busy="closeBusy"
+      @confirm="confirmCloseApps"
+      @cancel="cancelCloseApps"
+    />
 
     <MdStarReminder
       v-if="showStarReminder && starReminder"

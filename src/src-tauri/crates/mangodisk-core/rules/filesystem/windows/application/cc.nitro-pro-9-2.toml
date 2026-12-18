@@ -1,0 +1,33 @@
+# Derived from CCleaner 5.64 file-cleanup path definitions; rewritten for MangoDisk.
+id = "cc.nitro-pro-9-2"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "application"
+risk = "safe"
+default_selected = false
+recommended_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${roaming_app_data}/Nitro/Pro/9.0"
+
+[matcher]
+kind = "allOf"
+items = [
+  { kind = "nameGlob", values = ["DocLog.txt"] },
+  { kind = "maxDepth", depth = 1 },
+]
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "Derived from CCleaner 5.64 file-cleanup paths. Only listed cache, log, temp, or diagnostic paths are selected; accounts, settings, cookies, history, sessions, databases, and documents remain excluded. Fixture deletion passed."
+verified_at = "2026-12-18"
+verified_platform = "windows"

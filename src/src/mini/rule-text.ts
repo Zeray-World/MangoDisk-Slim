@@ -1,3 +1,5 @@
+import { CCLEANER_RULE_TEXT } from './ccleaner-rule-text';
+
 // 由上游 zh-CN 语言包抽取的清理规则文案（仅保留精简版用到的部分）。
 export const CLEANUP_CATEGORY_TEXT: Record<string, string> = {
   "ai": "AI 模型与缓存",
@@ -1318,6 +1320,8 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "impact": "已安装的图标主题会保留；需要时会重新生成。"
   }
 };
+
+Object.assign(CLEANUP_RULE_TEXT, CCLEANER_RULE_TEXT);
 
 export const CLEANUP_ACTION_MESSAGES: Record<string, string> = {
   "blocked": "请关闭相关应用后重试",

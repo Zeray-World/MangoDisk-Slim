@@ -186,6 +186,10 @@ fn isolated_spec(id: &str, sandbox: &Path) -> RuleSpec {
             .replace("${user_library}", "home/Library")
             .replace("${local_app_data}", "home/AppData/Local")
             .replace("${roaming_app_data}", "home/AppData/Roaming")
+            .replace("${program_files}", "drive/Program Files")
+            .replace("${program_data}", "drive/ProgramData")
+            .replace("${system_root}", "drive/Windows")
+            .replace("${temp}", "temp")
             .replace("${home}", "home");
         assert!(!relative.contains("${"), "unexpected template: {relative}");
         fs::create_dir_all(sandbox.join(&relative)).unwrap();
@@ -784,5 +788,112 @@ fn puppeteer_has_unique_ownership_outside_the_generic_developer_rule() {
     assert_eq!(bytes(generic) + bytes(puppeteer), 0);
     for path in &preserved {
         assert_eq!(fs::read(path).unwrap(), STATE);
+    }
+}
+
+
+/// Self-test for the CCleaner-derived declarative rules: every generated rule
+/// must compile, delete files matched by its matcher, and keep unmatched or
+/// deeper files that a top-level matcher is not allowed to reach.
+#[test]
+fn ccleaner_derived_rules_delete_matching_fixtures_only() {
+    use crate::cleanup::rules::{matches_rule, MatcherSpec};
+
+    let _lock = crate::shared::operation::test_operation_lock();
+    let catalog = parse_current_platform_catalog().unwrap();
+    let ids = catalog
+        .iter()
+        .filter(|source| source.id.starts_with("cc."))
+        .map(|source| source.id.clone())
+        .collect::<Vec<_>>();
+    assert!(ids.len() >= 250, "expected generated CCleaner rules, found {}", ids.len());
+
+    for id in ids {
+        let sandbox = tempfile::Builder::new()
+            .prefix("mangodisk-cc-")
+            .tempdir()
+            .unwrap();
+        let plan = isolated_plan(&id, sandbox.path());
+        let rule = &plan.rules[0];
+        let matcher = &rule.matcher;
+        let raw_name = match matcher {
+            MatcherSpec::NameGlob(values) => {
+                values[0].replace('*', "fixture").replace('?', "x")
+            }
+            MatcherSpec::AllOf(items) => items
+                .iter()
+                .find_map(|item| match item {
+                    MatcherSpec::NameGlob(values) => {
+                        Some(values[0].replace('*', "fixture").replace('?', "x"))
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| "fixture.cache".to_string()),
+            _ => "fixture.cache".to_string(),
+        };
+        let fixture_name = if raw_name.contains('*') || raw_name.contains('?') || raw_name.is_empty() {
+            "fixture.cache".to_string()
+        } else {
+            raw_name
+        };
+
+        let mut selected = Vec::new();
+        for root in &rule.roots {
+            let path = root.join(&fixture_name);
+            write_fixture(&path, CACHE);
+            selected.push(path);
+        }
+
+        let root = &rule.roots[0];
+        let mut preserved = None;
+        for candidate in ["keep.unmatched", "keep.zzz", "keep.tmp"] {
+            let path = root.join(candidate);
+            write_fixture(&path, STATE);
+            let metadata = fs::metadata(&path).unwrap();
+            if !matches_rule(root, &path, &metadata, Some(matcher)) {
+                preserved = Some(path);
+                break;
+            }
+            fs::remove_file(&path).unwrap();
+        }
+
+        let nested = root.join("nested").join(&fixture_name);
+        write_fixture(&nested, STATE);
+        let nested_matches = {
+            let metadata = fs::metadata(&nested).unwrap();
+            matches_rule(root, &nested, &metadata, Some(matcher))
+        };
+
+        let action = execute_fixture(&plan, 0, false);
+        assert_eq!(
+            action.status,
+            CleanupActionStatus::Completed,
+            "{id}: {action:?}"
+        );
+        for path in &selected {
+            assert!(
+                !path.exists(),
+                "{id}: matching fixture should be removed: {path:?}"
+            );
+        }
+        if let Some(path) = preserved {
+            assert_eq!(
+                fs::read(&path).unwrap(),
+                STATE,
+                "{id}: unmatched fixture must remain: {path:?}"
+            );
+        }
+        if nested_matches {
+            assert!(
+                !nested.exists(),
+                "{id}: recursive fixture should be removed: {nested:?}"
+            );
+        } else {
+            assert_eq!(
+                fs::read(&nested).unwrap(),
+                STATE,
+                "{id}: nested fixture must remain for a top-level matcher: {nested:?}"
+            );
+        }
     }
 }

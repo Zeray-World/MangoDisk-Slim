@@ -1,0 +1,32 @@
+# Derived from CCleaner 5.64 file-cleanup path definitions; rewritten for MangoDisk.
+id = "cc.cuteftp-home-8-0-1"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "application"
+risk = "safe"
+default_selected = false
+recommended_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${local_app_data}/GlobalSCAPE/CuteFTP Home/8.0/Cache"
+
+[[roots]]
+template = "${local_app_data}/GlobalSCAPE/CuteFTP Home/8.0/CacheThumbs"
+
+[matcher]
+kind = "all"
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "Derived from CCleaner 5.64 file-cleanup paths. Only listed cache, log, temp, or diagnostic paths are selected; accounts, settings, cookies, history, sessions, databases, and documents remain excluded. Fixture deletion passed."
+verified_at = "2026-12-18"
+verified_platform = "windows"

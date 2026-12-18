@@ -1,0 +1,69 @@
+# Derived from CCleaner 5.64 file-cleanup path definitions; rewritten for MangoDisk.
+id = "cc.windows-log-files-6"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "system"
+risk = "safe"
+default_selected = false
+recommended_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${system_root}/Logs"
+
+[[roots]]
+template = "${system_root}/ServiceProfiles/LocalService/AppData"
+
+[[roots]]
+template = "${system_root}/ServiceProfiles/NetworkService/AppData"
+
+[[roots]]
+template = "${local_app_data}/Microsoft/Windows"
+
+[[roots]]
+template = "${roaming_app_data}/Microsoft/Windows"
+
+[[roots]]
+template = "${system_root}/Microsoft.NET"
+
+[[roots]]
+template = "${local_app_data}/Microsoft/CLR_v4.0"
+
+[[roots]]
+template = "${local_app_data}/Microsoft/CLR_v4.0_32"
+
+[[roots]]
+template = "${system_root}/System32/config/systemprofile/AppData/Local/Microsoft/CLR_v4.0"
+
+[[roots]]
+template = "${system_root}/System32/config/systemprofile/AppData/Local/Microsoft/CLR_v4.0_32"
+
+[[roots]]
+template = "${local_app_data}/Microsoft/CLR_v2.0"
+
+[[roots]]
+template = "${local_app_data}/Microsoft/CLR_v2.0_32"
+
+[[roots]]
+template = "${system_root}/System32/config/systemprofile/AppData/Local/Microsoft/CLR_v2.0"
+
+[[roots]]
+template = "${system_root}/System32/config/systemprofile/AppData/Local/Microsoft/CLR_v2.0_32"
+
+[matcher]
+kind = "nameGlob"
+values = ["*.log"]
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "Derived from CCleaner 5.64 file-cleanup paths. Only listed cache, log, temp, or diagnostic paths are selected; accounts, settings, cookies, history, sessions, databases, and documents remain excluded. Fixture deletion passed."
+verified_at = "2026-12-18"
+verified_platform = "windows"

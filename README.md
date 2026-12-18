@@ -14,10 +14,18 @@
 > ## ⚠️ This is a derivative work, not an original project
 >
 > This project is based on **[harry0703/MangoDisk](https://github.com/harry0703/MangoDisk)** by harry0703, licensed GPL-3.0.
-> I removed most of the functionality and rebuilt the UI, but **the cleanup engine and rule library are upstream code, unchanged**.
+> I removed most of the functionality and rebuilt the UI. The cleanup engine is the upstream Rust code with small reliability fixes; the rule library keeps every upstream Windows rule and adds 253 rules whose cleanup paths were rewritten from CCleaner 5.64 file-cleanup definitions.
 >
 > As required by GPL-3.0: the full source is provided here, the original author's attribution is preserved, and it is distributed under GPL-3.0 as well.
 > **Thanks to harry0703 for the excellent original work.**
+
+---
+
+## What's new in this release
+
+- **Much bigger cleanup coverage** — built on MangoDisk stripped down to cleanup only, this release adds **253 new deletion paths**: 13 system and 240 application rules covering caches, logs, temporary files, crash dumps and diagnostic reports across Windows and common applications. Every rule is declarative and file-only: cookies, passwords, browsing history, sessions, databases and user documents are excluded.
+- **Beginner-friendly close-app checklist** — if selected cleanup rules are blocked by running applications, clicking clean opens a simple checklist instead of a scary prompt. Each app is shown with its icon, process names and related cleanup items and is ticked by default; beginners can just hit **关闭所选并清理** to close the ticked apps and clean in one click, tap **全部不选** to keep everything, or untick one app to keep only that program running while its related items are skipped. Ticked apps are closed gracefully first, then force-closed only if they stay open.
+- **Star reminder** — on the 3rd, 20th and 100th launch a small square card (using the `1.ico` beside the exe) shows how many times the app has been opened and invites you to star the repository. **下次再说** dismisses it for now, **点过啦** stops it permanently, and **现在就去点** opens the project page in your default browser and stops future reminders. The launch count lives in `启动次数.json` next to the exe and is never uploaded.
 
 ---
 
@@ -25,7 +33,7 @@
 
 ![Idle screen](1.png)
 
-A 420×420 window. One big orange button. That's it.
+A 420×420 window. One big orange button. That's it. Just scan, tick, clean — and with this release, plenty of extra cleanup paths plus a checklist that makes closing blocking apps and cleaning everything a one-click job.
 
 ![Scan results](3.png)
 
@@ -35,6 +43,10 @@ Widens automatically after scanning: categories with sizes on the left, a checka
 
 Stays on the completion page with how much was freed and how many files were deleted; failures can be expanded for detail.
 
+![Close-app checklist](4.png)
+
+If selected rules are blocked by running programs, this checklist pops up: everything is ticked by default, so beginners can close the listed apps and clean in one click — or untick any app they still need and skip only its items.
+
 ---
 
 ## What it does
@@ -43,39 +55,43 @@ The original MangoDisk is a full toolkit — 10+ feature pages and 11 languages.
 
 So this version:
 
-- **Cleanup only** — space analysis, duplicate files, large files, privacy cleanup, startup items, app uninstall, system optimization, and AI explanations are all gone
-- **Rebuilt UI** — from a resizable 1280×800 multi-page app down to a small 420×420 window
+- **Cleanup only, then expanded** — starting from MangoDisk stripped down to cleanup only, this version adds a large set of new deletion paths (352 Windows rules in total) and makes closing blocking apps / select-all cleaning effortless for non-technical users; space analysis, duplicate files, large files, privacy cleanup, startup items, app uninstall, system optimization, and AI explanations are all gone
+- **Rebuilt UI** — from a resizable 1280×800 multi-page app down to a small 420×420 window, with a beginner-friendly tick-list dialog for closing running apps and an optional star reminder
 - **Simplified Chinese only** — the other 10 languages are removed
-- **Cleanup engine untouched** — the Rust backend and the TOML rule library are unchanged line for line, so cleaning behaves exactly like the original
+- **Upstream engine, fixed where it hurt** — the Rust backend is still the original cleanup engine; fixes cover junction/symlink handling, skipping locked files instead of aborting a whole rule, detecting running programs inside build output, and closing blocking applications before cleaning
+- **Bigger Windows rule library** — all 99 upstream Windows rules plus 253 new rules rewritten as narrow declarative TOML (cache / log / temp / crash-dump / diagnostic paths only)
 
 | | Original | Slim |
 |---|---|---|
 | Window | 1280×800, resizable | 420×420, grows to 880×560 after scanning |
 | Feature pages | 10+ | 1 |
-| Frontend files | 250+ | 27 |
-| Frontend bundle | several MB | 156 KB |
+| Frontend files | 250+ | 30 |
+| Frontend bundle | several MB | ~450 KB |
 | Languages | 11 | Simplified Chinese only |
-| Cleanup engine | Rust | **identical, unchanged** |
-| Cleanup rules | TOML rule library | **preserved as-is** |
+| Cleanup engine | Rust | upstream Rust + reliability fixes |
+| Cleanup rules | 99 Windows rules | **352 Windows rules** (99 upstream + 253 added) |
+| Blocking-app handling | external flow | in-app checklist, per-app opt-out |
 | Tray / floating window / auto-update | yes | no |
 
 ---
 
 ## Usage
 
-1. **Double-click `MangoDisk-SLIM.exe`** — a 420×420 window appears (repeated double-clicks won't open a second instance). The prebuilt binary is published on the [Releases](https://github.com/Zeray-World/MangoDisk-Slim/releases) page — it is not stored in this repository; to build it yourself, see [Building from source](#building-from-source)
+1. **Double-click `MangoDisk-SLIM.exe`** — a 420×420 window appears (repeated double-clicks won't open a second instance). The prebuilt binary is published on the [Releases](https://github.com/Zeray-World/MangoDisk-Slim/releases) page — it is not stored in this repository; to build it yourself, see [Building from source](#building-from-source). Keep `1.ico` in the same folder so the reminder card can show its icon.
 2. Click the big orange **立即扫描** (Scan now) button, or press Enter
 3. The window widens: categories on the left, a checkable list on the right
    - Only **safe items** are checked by default; rows tagged "需重建" (needs rebuild) or "需关闭应用" (close the app first) start unchecked
    - **Clicking a row's text expands its description and does not change the checkbox**; tick the box on the left to select
-4. Click **清理选中项** (Clean selected) at the bottom right. It finishes on the completion page — click 关闭 (Close), or press Esc, or click ✕ to exit
+4. Click **清理选中项** (Clean selected) at the bottom right
+   - If a selected rule is blocked by a running application, a **close-app checklist** appears: each affected app is shown with its process name and related cleanup items, all ticked by default. Untick an app you want to keep — its related rules are skipped this run, and everything else still gets cleaned. Confirmed apps are asked to exit gracefully first, then force-closed only if needed
+   - Cleaning finishes on the completion page — click 关闭 (Close), or press Esc, or click ✕ to exit
 
 ### Keyboard
 
 | Key | Action |
 |---|---|
 | `Enter` | Start scanning (idle screen only) |
-| `Esc` | While scanning = cancel scan; while cleaning = stop cleaning; while idle = close the window |
+| `Esc` | While scanning = cancel scan; while cleaning = stop cleaning; in the close-app checklist = go back without cleaning; while idle = close the window |
 
 ### The three icons in the top right
 
@@ -88,6 +104,18 @@ So this version:
 ### Custom cleanup targets
 
 At the bottom of the idle screen there's **自定义清理内容** (custom cleanup targets): add directories you want cleaned (game caches, project temp files, etc.) and every scan will include them alongside the built-in rules. Up to 15 paths, each with a configurable icon and an optional "requires administrator" flag.
+
+### Star reminder
+
+The app counts launches in `启动次数.json` beside the executable. On the 3rd, 20th and 100th launch it shows a square reminder card with the icon from `1.ico`, the project link, and three choices:
+
+| Button | Effect |
+|---|---|
+| 下次再说 | Dismiss this time; later milestones still remind you |
+| 点过啦 | Never remind again (`"starred": true` in `启动次数.json`) |
+| 现在就去点 | Open the project page in your default browser and never remind again |
+
+Pressing `Esc` is the same as 下次再说. Nothing is uploaded; if the program folder is read-only the counter temporarily falls back to `%LOCALAPPDATA%\app.mangodisk.desktop\star-reminder-launch-count.json` and merges back when writable.
 
 ---
 
@@ -106,7 +134,8 @@ Not necessarily. Two situations look like a hang:
 
 ## Known limitations
 
-- **There is no "close locking programs before cleaning" flow.** Items that require closing an app (browser caches, WeChat logs, etc.) start unchecked; if you tick them anyway, locked files are skipped rather than causing an error
+- **Closing apps is always explicit and reversible per app.** All affected apps are ticked by default in the checklist; untick an app you want to keep and its rules are skipped for this run. Files that remain locked for other reasons are skipped and reported on the completion page rather than causing an error
+- **File cleanup only.** Registry cleaning, browser cookies/history/passwords, session data, cloud placeholders, and CCleaner's special/registry/script cleaners are intentionally not ported; the added rules only target cache, log, temporary, crash-dump and diagnostic files
 - **The Recycle Bin carries a "需重建" (needs rebuild) tag.** That wording is accurate for build caches but misleading for the bin — deleting it is permanent, nothing rebuilds
 - **Windows only.** The original supports macOS and Linux; only Windows was built and tested here
 - **The UI is Simplified Chinese only**, with no localization layer
@@ -146,16 +175,25 @@ A **multi-size ico** (16/24/32/48/64/128/256) is recommended so the taskbar, des
 ```
 MangoDisk-Slim/
 ├── 一键编译.bat             Rebuild script — double-click after editing code
-├── src.7z                  Source archive — extract before building
-│   └── src/                (contents once extracted)
-│       ├── script.ico      Icon master
-│       ├── src/            Frontend (Vue 3 + TypeScript)
-│       │   ├── App.vue     State machine: idle / scanning / results / cleaning / done
-│       │   └── mini/       New UI components (9 files)
-│       └── src-tauri/      Rust backend
-├── 1.png  2.png  3.png     Screenshots
+├── 使用说明.md              Detailed Chinese usage notes and change log
+├── 1.ico                   Reminder card icon (ship next to the exe)
+├── 1.png  2.png  3.png  4.png   Screenshots
 ├── LICENSE                 GPL-3.0
-└── README.md               This file
+├── README.md               This file
+└── src/
+    ├── script.ico          Icon master
+    ├── src/                Frontend (Vue 3 + TypeScript)
+    │   ├── App.vue         State machine: idle / scanning / results / cleaning / done
+    │   └── mini/           UI components (14 files)
+    └── src-tauri/          Rust backend
+        ├── src/            Tauri commands (cleanup, custom rules, window, star reminder)
+        ├── crates/         mangodisk-core (cleanup engine) + platform layer
+        │   └── mangodisk-core/rules/filesystem/windows/
+        │       ├── system/         system rules, including new cc.* rules
+        │       ├── application/    app rules, including new cc.* rules
+        │       ├── browser/        browser cache rules
+        │       └── development/    developer tool rules
+        └── tauri.conf.json Window setup (420×420, borderless, fixed size)
 ```
 
 ---
@@ -167,6 +205,8 @@ MangoDisk-Slim/
 - ✅ Personal use, modification, self-built binaries: unrestricted
 - ✅ Redistribution (including modified binaries): allowed, but you **must ship the source**, keep the GPL-3.0 license, and preserve the original author's attribution
 - ❌ No closed-source distribution, and no commercial use without releasing the source
+
+No CCleaner binaries, configuration files, or scripts are bundled; the added rules are rewritten declarative path definitions only.
 
 The full license text is in [LICENSE](LICENSE).
 

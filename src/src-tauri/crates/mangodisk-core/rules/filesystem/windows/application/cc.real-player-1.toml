@@ -1,0 +1,30 @@
+# Derived from CCleaner 5.64 file-cleanup path definitions; rewritten for MangoDisk.
+id = "cc.real-player-1"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "application"
+risk = "safe"
+default_selected = false
+recommended_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${roaming_app_data}/Real/RealPlayer/WatchFolders"
+
+[matcher]
+kind = "nameGlob"
+values = ["*.log"]
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "Derived from CCleaner 5.64 file-cleanup paths. Only listed cache, log, temp, or diagnostic paths are selected; accounts, settings, cookies, history, sessions, databases, and documents remain excluded. Fixture deletion passed."
+verified_at = "2026-12-18"
+verified_platform = "windows"
