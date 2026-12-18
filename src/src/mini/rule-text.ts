@@ -1,4 +1,4 @@
-import { CCLEANER_RULE_TEXT } from './ccleaner-rule-text';
+import { EXTRA_RULE_TEXT } from './extra-rule-text';
 
 // 由上游 zh-CN 语言包抽取的清理规则文案（仅保留精简版用到的部分）。
 export const CLEANUP_CATEGORY_TEXT: Record<string, string> = {
@@ -1321,7 +1321,7 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
   }
 };
 
-Object.assign(CLEANUP_RULE_TEXT, CCLEANER_RULE_TEXT);
+Object.assign(CLEANUP_RULE_TEXT, EXTRA_RULE_TEXT);
 
 export const CLEANUP_ACTION_MESSAGES: Record<string, string> = {
   "blocked": "请关闭相关应用后重试",

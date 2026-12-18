@@ -792,11 +792,11 @@ fn puppeteer_has_unique_ownership_outside_the_generic_developer_rule() {
 }
 
 
-/// Self-test for the CCleaner-derived declarative rules: every generated rule
+/// Self-test for the additional declarative cleanup rules: every generated rule
 /// must compile, delete files matched by its matcher, and keep unmatched or
 /// deeper files that a top-level matcher is not allowed to reach.
 #[test]
-fn ccleaner_derived_rules_delete_matching_fixtures_only() {
+fn extra_cleanup_rules_delete_matching_fixtures_only() {
     use crate::cleanup::rules::{matches_rule, MatcherSpec};
 
     let _lock = crate::shared::operation::test_operation_lock();
@@ -806,7 +806,7 @@ fn ccleaner_derived_rules_delete_matching_fixtures_only() {
         .filter(|source| source.id.starts_with("cc."))
         .map(|source| source.id.clone())
         .collect::<Vec<_>>();
-    assert!(ids.len() >= 250, "expected generated CCleaner rules, found {}", ids.len());
+    assert!(ids.len() >= 250, "expected additional cleanup rules, found {}", ids.len());
 
     for id in ids {
         let sandbox = tempfile::Builder::new()

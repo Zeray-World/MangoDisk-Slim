@@ -1,4 +1,4 @@
-# Derived from CCleaner 5.64 file-cleanup path definitions; rewritten for MangoDisk.
+# Additional cleanup rule for MangoDisk.
 id = "cc.photodex-proshow-producer-1"
 schema_version = 3
 rule_version = 1
@@ -31,6 +31,6 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "Derived from CCleaner 5.64 file-cleanup paths. Only listed cache, log, temp, or diagnostic paths are selected; accounts, settings, cookies, history, sessions, databases, and documents remain excluded. Fixture deletion passed."
+evidence = "Additional declarative cleanup rule. Only listed cache, log, temp, or diagnostic files are selected; accounts, settings, cookies, history, sessions, databases, and documents remain excluded. Fixture deletion passed."
 verified_at = "2026-12-18"
 verified_platform = "windows"

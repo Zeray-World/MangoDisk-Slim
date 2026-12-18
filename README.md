@@ -14,7 +14,7 @@
 > ## ⚠️ This is a derivative work, not an original project
 >
 > This project is based on **[harry0703/MangoDisk](https://github.com/harry0703/MangoDisk)** by harry0703, licensed GPL-3.0.
-> I removed most of the functionality and rebuilt the UI. The cleanup engine is the upstream Rust code with small reliability fixes; the rule library keeps every upstream Windows rule and adds 253 rules whose cleanup paths were rewritten from CCleaner 5.64 file-cleanup definitions.
+> I removed most of the functionality and rebuilt the UI. The cleanup engine is the upstream Rust code with small reliability fixes; the rule library keeps every upstream Windows rule and adds 253 additional cleanup rules.
 >
 > As required by GPL-3.0: the full source is provided here, the original author's attribution is preserved, and it is distributed under GPL-3.0 as well.
 > **Thanks to harry0703 for the excellent original work.**
@@ -135,7 +135,7 @@ Not necessarily. Two situations look like a hang:
 ## Known limitations
 
 - **Closing apps is always explicit and reversible per app.** All affected apps are ticked by default in the checklist; untick an app you want to keep and its rules are skipped for this run. Files that remain locked for other reasons are skipped and reported on the completion page rather than causing an error
-- **File cleanup only.** Registry cleaning, browser cookies/history/passwords, session data, cloud placeholders, and CCleaner's special/registry/script cleaners are intentionally not ported; the added rules only target cache, log, temporary, crash-dump and diagnostic files
+- **File cleanup only.** Registry cleaning, browser cookies/history/passwords, session data, cloud placeholders, and special/registry/script cleaners are intentionally not ported; the added rules only target cache, log, temporary, crash-dump and diagnostic files
 - **The Recycle Bin carries a "需重建" (needs rebuild) tag.** That wording is accurate for build caches but misleading for the bin — deleting it is permanent, nothing rebuilds
 - **Windows only.** The original supports macOS and Linux; only Windows was built and tested here
 - **The UI is Simplified Chinese only**, with no localization layer
@@ -206,7 +206,7 @@ MangoDisk-Slim/
 - ✅ Redistribution (including modified binaries): allowed, but you **must ship the source**, keep the GPL-3.0 license, and preserve the original author's attribution
 - ❌ No closed-source distribution, and no commercial use without releasing the source
 
-No CCleaner binaries, configuration files, or scripts are bundled; the added rules are rewritten declarative path definitions only.
+No third-party binaries, configuration files, or scripts are bundled; the added rules are declarative TOML file-path definitions only.
 
 The full license text is in [LICENSE](LICENSE).
 
