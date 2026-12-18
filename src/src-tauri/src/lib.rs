@@ -71,6 +71,10 @@ pub fn run() {
             commands::custom_rules::save_custom_rules,
             commands::custom_rules::validate_custom_root,
             commands::custom_rules::read_icon_data_url,
+            commands::star_reminder::register_star_reminder_launch,
+            commands::star_reminder::dismiss_star_reminder,
+            commands::star_reminder::read_star_reminder_icon,
+            commands::star_reminder::open_star_reminder_project,
         ])
         .setup(move |app| {
             runtime_diagnostics::install_panic_logging();

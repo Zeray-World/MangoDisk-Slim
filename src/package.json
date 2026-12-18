@@ -9,6 +9,7 @@
     "dev": "vite",
     "build:frontend": "vite build",
     "type-check": "vue-tsc --noEmit",
+    "test:reminder": "node --test tests/star-reminder.test.ts",
     "tauri": "tauri"
   },
   "dependencies": {

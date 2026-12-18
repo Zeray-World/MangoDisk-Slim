@@ -28,10 +28,26 @@ import {
   type CustomCleanupDocument,
   type CustomRuleRecord,
 } from '@/mini/custom-rules';
+import MdStarReminder from '@/mini/md-star-reminder.vue';
 import { formatBytes, resolveCleanupMessage } from '@/mini/presentation';
 import ResultStage from '@/mini/result-stage.vue';
 import ScanStage from '@/mini/scan-stage.vue';
-import { closeWindow, isElevated, requestElevation, setLayout } from '@/mini/shell';
+import {
+  closeWindow,
+  dismissStarReminder,
+  isElevated,
+  openStarReminderProject,
+  readStarReminderIcon,
+  registerStarReminderLaunch,
+  requestElevation,
+  setLayout,
+} from '@/mini/shell';
+import {
+  applyStarReminderAction,
+  shouldShowStarReminder,
+  type StarReminderChoice,
+  type StarReminderState,
+} from '@/mini/star-reminder';
 import TitleBar from '@/mini/title-bar.vue';
 
 type Phase = 'idle' | 'custom' | 'scanning' | 'result' | 'cleaning' | 'done';
@@ -66,6 +82,9 @@ const disabledBuiltinIds = ref<string[]>([]);
 const builtinCatalog = ref<BuiltinRuleEntry[]>([]);
 const customScanRules = ref<ReturnType<typeof toScanRule>[]>([]);
 const customScanId = ref<number | null>(null);
+const starReminder = ref<StarReminderState | null>(null);
+const showStarReminder = ref(false);
+const starReminderIcon = ref<string | null>(null);
 
 const customIcons = computed<Record<string, string>>(() => {
   const icons: Record<string, string> = {};
@@ -403,6 +422,7 @@ async function elevate(): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (showStarReminder.value) return;
   if (event.key === 'Enter' && phase.value === 'idle') {
     event.preventDefault();
     void startScan();
@@ -415,7 +435,59 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
+async function loadStarReminderIcon(): Promise<void> {
+  try {
+    starReminderIcon.value = await readStarReminderIcon();
+  } catch (failure) {
+    console.warn('star reminder icon could not be loaded', failure);
+  }
+}
+
+async function openStarReminderLink(): Promise<void> {
+  try {
+    await openStarReminderProject();
+  } catch (failure) {
+    console.warn('star reminder project link could not be opened', failure);
+  }
+}
+
+async function initializeStarReminder(): Promise<void> {
+  try {
+    const reminder = await registerStarReminderLaunch();
+    starReminder.value = reminder;
+    showStarReminder.value = shouldShowStarReminder(reminder);
+    if (showStarReminder.value) void loadStarReminderIcon();
+  } catch (failure) {
+    // Persistence or IPC failures must never prevent the app from starting.
+    console.warn('star reminder launch registration failed', failure);
+  }
+}
+
+async function persistStarReminderAction(action: 'later' | 'starred'): Promise<void> {
+  try {
+    starReminder.value = await dismissStarReminder(action);
+  } catch (failure) {
+    console.warn('star reminder choice was not persisted', failure);
+  }
+}
+
+async function onStarReminderChoice(action: StarReminderChoice): Promise<void> {
+  if (!starReminder.value) return;
+  const current = starReminder.value;
+  showStarReminder.value = false;
+  starReminder.value = applyStarReminderAction(current, action);
+  if (action === 'open') {
+    await Promise.all([
+      openStarReminderLink(),
+      persistStarReminderAction('starred'),
+    ]);
+    return;
+  }
+  await persistStarReminderAction(action);
+}
+
 onMounted(() => {
+  void initializeStarReminder();
   void loadElevationState();
   void loadDisk();
   void loadCustomRules();
@@ -487,6 +559,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
     />
 
     <p v-if="error && phase === 'result'" class="toast">{{ error }}</p>
+
+    <MdStarReminder
+      v-if="showStarReminder && starReminder"
+      :launch-count="starReminder.launchCount"
+      :icon-src="starReminderIcon"
+      @choose="onStarReminderChoice"
+      @open-project="openStarReminderLink"
+    />
   </div>
 </template>
 
