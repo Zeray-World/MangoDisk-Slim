@@ -3,12 +3,20 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import type { TraversalProgress } from '@/lib/models/presentation/progress';
 import type { AnalysisResult, DirectoryEntryInfo } from '@/lib/models/storage/analysis';
-import { describeFeatureError, featureApi, systemMountPoint } from '@/mini/features';
+import type { VolumeInfo } from '@/lib/models/storage/volume';
+import {
+  describeFeatureError,
+  featureApi,
+  listDisks,
+  pickFolder,
+  systemMountPoint,
+} from '@/mini/features';
 import MdFeatureShell from '@/mini/md-feature-shell.vue';
 import { formatBytes, formatCount } from '@/mini/presentation';
 
 const emit = defineEmits<{ back: []; busy: [value: boolean] }>();
 
+const disks = ref<VolumeInfo[]>([]);
 const mountPoint = ref('');
 const currentPath = ref('');
 const history = ref<string[]>([]);
@@ -63,7 +71,10 @@ function toggleAll() {
 }
 
 async function analyze(path: string, refresh: boolean): Promise<boolean> {
-  if (busy.value) return false;
+  // Only block concurrent analysis. Deletion calls this to refresh its result
+  // while `deleting` is still true, so checking the combined busy flag would
+  // skip the refresh after a permanent delete.
+  if (scanning.value) return false;
   const previousPath = currentPath.value;
   error.value = '';
   message.value = '';
@@ -87,11 +98,25 @@ async function analyze(path: string, refresh: boolean): Promise<boolean> {
   }
 }
 
+async function startFrom(path: string) {
+  history.value = [];
+  await analyze(path, true);
+}
+
 async function scanRoot() {
   const base = mountPoint.value || (await systemMountPoint());
   mountPoint.value = base;
-  history.value = [];
-  await analyze(base, true);
+  await startFrom(base);
+}
+
+async function chooseRoot() {
+  if (busy.value) return;
+  try {
+    const folder = await pickFolder('选择要分析的磁盘或文件夹');
+    if (folder) await startFrom(folder);
+  } catch (failure) {
+    error.value = describeFeatureError(failure);
+  }
 }
 
 async function drill(entry: DirectoryEntryInfo) {
@@ -162,7 +187,9 @@ async function removeSelected() {
 }
 
 onMounted(async () => {
-  mountPoint.value = await systemMountPoint();
+  const [list, system] = await Promise.all([listDisks(), systemMountPoint()]);
+  disks.value = list;
+  mountPoint.value = system;
 });
 
 onUnmounted(() => {
@@ -173,8 +200,21 @@ onUnmounted(() => {
 <template>
   <MdFeatureShell title="磁盘空间分析" :subtitle="currentPath || mountPoint" :busy="busy" @back="emit('back')">
     <div class="f-toolbar">
+      <span>分析位置：</span>
+      <button
+        v-for="disk in disks"
+        :key="disk.mountPoint"
+        class="f-pill"
+        :disabled="busy"
+        :title="disk.mountPoint"
+        @click="startFrom(disk.mountPoint)"
+      >
+        {{ disk.name || '磁盘' }} ({{ disk.mountPoint }})
+      </button>
+      <button class="f-btn" :disabled="busy" @click="chooseRoot">+ 文件夹…</button>
+    </div>
+    <div class="f-toolbar">
       <button class="f-btn" :disabled="busy || !history.length" @click="goUp">← 上一级</button>
-      <button class="f-btn" :disabled="busy" @click="scanRoot">扫描系统盘</button>
       <button v-if="result" class="f-btn" :disabled="busy" @click="analyze(currentPath, true)">
         重新分析当前目录
       </button>
@@ -225,8 +265,11 @@ onUnmounted(() => {
       </ul>
       <div v-else class="f-empty">
         <div style="display: grid; gap: 10px; justify-items: center">
-          <span>分析系统盘的空间占用，找出最大的目录和文件</span>
-          <button class="f-primary" @click="scanRoot">开始分析</button>
+          <span>选择一个磁盘或文件夹，分析空间占用，找出最大的目录和文件</span>
+          <div style="display: flex; gap: 8px">
+            <button class="f-primary" @click="scanRoot">分析系统盘</button>
+            <button class="f-btn" @click="chooseRoot">选择文件夹…</button>
+          </div>
         </div>
       </div>
       <p v-if="result" class="f-note">点目录名进入下一层；勾选后永久删除，无法恢复。</p>

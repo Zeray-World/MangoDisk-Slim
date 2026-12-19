@@ -3,20 +3,36 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import type { TraversalProgress } from '@/lib/models/presentation/progress';
 import type { LargeFilesResult, LargeFileScanMode } from '@/lib/models/storage/large-file';
-import { describeFeatureError, featureApi, systemMountPoint } from '@/mini/features';
+import type { VolumeInfo } from '@/lib/models/storage/volume';
+import {
+  describeFeatureError,
+  featureApi,
+  listDisks,
+  pickFolder,
+  systemMountPoint,
+} from '@/mini/features';
 import MdFeatureShell from '@/mini/md-feature-shell.vue';
 import { formatBytes, formatCount } from '@/mini/presentation';
 
 const emit = defineEmits<{ back: []; busy: [value: boolean] }>();
 
 const MINIMUMS = [
+  { label: '50 MB', bytes: 50 * 1024 * 1024 },
   { label: '100 MB', bytes: 100 * 1024 * 1024 },
   { label: '500 MB', bytes: 500 * 1024 * 1024 },
   { label: '1 GB', bytes: 1024 * 1024 * 1024 },
 ];
 
-const root = ref('');
-const minimum = ref(MINIMUMS[0]?.bytes ?? 104_857_600);
+const disks = ref<VolumeInfo[]>([]);
+const roots = ref<string[]>([]);
+const presetBytes = ref(MINIMUMS[1]?.bytes ?? 104_857_600);
+const customMb = ref('');
+const minimum = computed(() => {
+  const mb = Number(customMb.value);
+  return customMb.value.trim() && Number.isFinite(mb) && mb > 0
+    ? Math.floor(Math.max(50, mb) * 1024 * 1024)
+    : presetBytes.value;
+});
 const mode = ref<LargeFileScanMode>('quick');
 const scanning = ref(false);
 const deleting = ref(false);
@@ -41,6 +57,37 @@ function resetConfirm() {
   confirmTimer = 0;
 }
 
+function choosePreset(bytes: number) {
+  presetBytes.value = bytes;
+  customMb.value = '';
+}
+
+function diskSelected(mountPoint: string): boolean {
+  return roots.value.includes(mountPoint);
+}
+
+function toggleDisk(mountPoint: string) {
+  if (busy.value) return;
+  roots.value = diskSelected(mountPoint)
+    ? roots.value.filter(root => root !== mountPoint)
+    : [...roots.value, mountPoint];
+}
+
+async function addFolder() {
+  if (busy.value) return;
+  try {
+    const folder = await pickFolder('选择要扫描大文件的文件夹');
+    if (folder && !roots.value.includes(folder)) roots.value = [...roots.value, folder];
+  } catch (failure) {
+    error.value = describeFeatureError(failure);
+  }
+}
+
+function removeRoot(path: string) {
+  if (busy.value) return;
+  roots.value = roots.value.filter(root => root !== path);
+}
+
 function toggle(path: string) {
   const next = new Set(selected.value);
   if (next.has(path)) next.delete(path);
@@ -62,15 +109,17 @@ async function scan() {
   if (busy.value) return;
   error.value = '';
   message.value = '';
+  if (!roots.value.length) {
+    error.value = '请先选择至少一个扫描位置（磁盘或文件夹）。';
+    return;
+  }
   resetConfirm();
   scanning.value = true;
   progress.value = null;
   selected.value = new Set();
   try {
-    const base = root.value || (await systemMountPoint());
-    root.value = base;
     result.value = await featureApi.largeFiles.findWithProgress(
-      [base],
+      [...roots.value],
       minimum.value,
       mode.value,
       value => {
@@ -135,7 +184,9 @@ async function removeSelected() {
 }
 
 onMounted(async () => {
-  root.value = await systemMountPoint();
+  const [list, system] = await Promise.all([listDisks(), systemMountPoint()]);
+  disks.value = list;
+  roots.value = [system];
 });
 
 onUnmounted(() => {
@@ -144,20 +195,51 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <MdFeatureShell title="大文件清理" :subtitle="root" :busy="busy" @back="emit('back')">
+  <MdFeatureShell title="大文件清理" :subtitle="roots.join('、')" :busy="busy" @back="emit('back')">
     <div class="f-toolbar">
-      <span>扫描范围：{{ root || '系统盘' }}</span>
+      <span>扫描位置：</span>
+      <button
+        v-for="disk in disks"
+        :key="disk.mountPoint"
+        class="f-pill"
+        :class="{ active: diskSelected(disk.mountPoint) }"
+        :disabled="busy"
+        :title="disk.mountPoint"
+        @click="toggleDisk(disk.mountPoint)"
+      >
+        {{ disk.name || '磁盘' }} ({{ disk.mountPoint }})
+      </button>
+      <button class="f-btn" :disabled="busy" @click="addFolder">+ 文件夹…</button>
+    </div>
+    <div class="f-toolbar">
+      <span v-for="path in roots" :key="path" class="f-path-chip" :title="path">
+        {{ path }}
+        <button :disabled="busy" @click="removeRoot(path)">×</button>
+      </span>
+      <span v-if="!roots.length" class="f-meta">还没有选择扫描位置</span>
+    </div>
+    <div class="f-toolbar">
       <span>最小体积：</span>
       <button
         v-for="preset in MINIMUMS"
         :key="preset.bytes"
         class="f-pill"
-        :class="{ active: minimum === preset.bytes }"
+        :class="{ active: !customMb.trim() && presetBytes === preset.bytes }"
         :disabled="busy"
-        @click="minimum = preset.bytes"
+        @click="choosePreset(preset.bytes)"
       >
         {{ preset.label }}
       </button>
+      <input
+        v-model="customMb"
+        class="f-size-input"
+        type="number"
+        min="50"
+        step="50"
+        placeholder="自定义 MB（≥50）"
+        :disabled="busy"
+      />
+      <span>MB</span>
       <span>模式：</span>
       <button class="f-pill" :class="{ active: mode === 'quick' }" :disabled="busy" @click="mode = 'quick'">
         快速
@@ -165,7 +247,7 @@ onUnmounted(() => {
       <button class="f-pill" :class="{ active: mode === 'complete' }" :disabled="busy" @click="mode = 'complete'">
         完整
       </button>
-      <button class="f-btn" :disabled="busy" @click="scan">重新扫描</button>
+      <button class="f-btn" :disabled="busy" @click="scan">{{ result ? '重新扫描' : '开始扫描' }}</button>
     </div>
 
     <div v-if="scanning" class="f-progress">
@@ -198,7 +280,7 @@ onUnmounted(() => {
         </li>
       </ul>
       <div v-else-if="!scanning" class="f-empty">
-        点击「重新扫描」查找系统盘中的大文件
+        选择磁盘或文件夹、设定最小体积后，点击「开始扫描」查找大文件
       </div>
       <p v-if="result" class="f-note">
         共 {{ formatCount(result.totalCount) }} 个文件，合计 {{ formatBytes(result.totalBytes) }}；永久删除后无法恢复。

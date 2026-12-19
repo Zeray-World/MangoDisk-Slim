@@ -2,6 +2,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { open } from '@tauri-apps/plugin-dialog';
 
 import type { ApplicationCloseBatchResult } from '@/lib/models/applications/application-close';
 import type {
@@ -65,6 +66,19 @@ export async function systemMountPoint(): Promise<string> {
   } catch {
     return 'C:\\';
   }
+}
+
+export async function listDisks(): Promise<VolumeInfo[]> {
+  try {
+    return await invoke<VolumeInfo[]>('list_disks');
+  } catch {
+    return [];
+  }
+}
+
+export async function pickFolder(title = '选择要扫描的文件夹'): Promise<string | null> {
+  const selection = await open({ directory: true, multiple: false, title });
+  return typeof selection === 'string' ? selection : null;
 }
 
 export function describeFeatureError(failure: unknown): string {

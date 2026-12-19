@@ -4,7 +4,14 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { PermanentDeleteCandidate } from '@/lib/models/filesystem/permanent-delete';
 import type { TraversalProgress } from '@/lib/models/presentation/progress';
 import type { DuplicateFileEntry, DuplicateGroup } from '@/lib/models/storage/duplicate-file';
-import { describeFeatureError, featureApi, systemMountPoint } from '@/mini/features';
+import type { VolumeInfo } from '@/lib/models/storage/volume';
+import {
+  describeFeatureError,
+  featureApi,
+  listDisks,
+  pickFolder,
+  systemMountPoint,
+} from '@/mini/features';
 import MdFeatureShell from '@/mini/md-feature-shell.vue';
 import { formatBytes, formatCount } from '@/mini/presentation';
 
@@ -17,8 +24,16 @@ const MINIMUMS = [
 ];
 const PAGE_SIZE = 40;
 
-const root = ref('');
-const minimum = ref(MINIMUMS[0]?.bytes ?? 1_048_576);
+const disks = ref<VolumeInfo[]>([]);
+const roots = ref<string[]>([]);
+const presetBytes = ref(MINIMUMS[0]?.bytes ?? 1_048_576);
+const customMb = ref('');
+const minimum = computed(() => {
+  const mb = Number(customMb.value);
+  return customMb.value.trim() && Number.isFinite(mb) && mb > 0
+    ? Math.max(1, Math.floor(mb * 1024 * 1024))
+    : presetBytes.value;
+});
 const scanning = ref(false);
 const deleting = ref(false);
 const loadingMore = ref(false);
@@ -87,6 +102,37 @@ function resetSelection() {
   resetConfirm();
 }
 
+function choosePreset(bytes: number) {
+  presetBytes.value = bytes;
+  customMb.value = '';
+}
+
+function diskSelected(mountPoint: string): boolean {
+  return roots.value.includes(mountPoint);
+}
+
+function toggleDisk(mountPoint: string) {
+  if (busy.value) return;
+  roots.value = diskSelected(mountPoint)
+    ? roots.value.filter(root => root !== mountPoint)
+    : [...roots.value, mountPoint];
+}
+
+async function addFolder() {
+  if (busy.value) return;
+  try {
+    const folder = await pickFolder('选择要查找重复文件的文件夹');
+    if (folder && !roots.value.includes(folder)) roots.value = [...roots.value, folder];
+  } catch (failure) {
+    error.value = describeFeatureError(failure);
+  }
+}
+
+function removeRoot(path: string) {
+  if (busy.value) return;
+  roots.value = roots.value.filter(root => root !== path);
+}
+
 function toggleGroup(groupId: string) {
   expanded.value = expanded.value === groupId ? null : groupId;
 }
@@ -95,6 +141,10 @@ async function scan() {
   if (busy.value) return;
   error.value = '';
   message.value = '';
+  if (!roots.value.length) {
+    error.value = '请先选择至少一个扫描位置（磁盘或文件夹）。';
+    return;
+  }
   resetConfirm();
   scanning.value = true;
   progress.value = null;
@@ -104,10 +154,8 @@ async function scan() {
   selected.value = new Set();
   expanded.value = null;
   try {
-    const base = root.value || (await systemMountPoint());
-    root.value = base;
     const result = await featureApi.duplicates.findWithProgress(
-      [{ path: base, mode: 'cleanable' }],
+      roots.value.map(path => ({ path, mode: 'cleanable' as const })),
       minimum.value,
       value => {
         progress.value = value;
@@ -211,7 +259,9 @@ async function removeSelected() {
 }
 
 onMounted(async () => {
-  root.value = await systemMountPoint();
+  const [list, system] = await Promise.all([listDisks(), systemMountPoint()]);
+  disks.value = list;
+  roots.value = [system];
 });
 
 onUnmounted(() => {
@@ -220,21 +270,52 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <MdFeatureShell title="重复文件清理" :subtitle="root" :busy="busy" @back="emit('back')">
+  <MdFeatureShell title="重复文件清理" :subtitle="roots.join('、')" :busy="busy" @back="emit('back')">
     <div class="f-toolbar">
-      <span>扫描范围：{{ root || '系统盘' }}</span>
+      <span>扫描位置：</span>
+      <button
+        v-for="disk in disks"
+        :key="disk.mountPoint"
+        class="f-pill"
+        :class="{ active: diskSelected(disk.mountPoint) }"
+        :disabled="busy"
+        :title="disk.mountPoint"
+        @click="toggleDisk(disk.mountPoint)"
+      >
+        {{ disk.name || '磁盘' }} ({{ disk.mountPoint }})
+      </button>
+      <button class="f-btn" :disabled="busy" @click="addFolder">+ 文件夹…</button>
+    </div>
+    <div class="f-toolbar">
+      <span v-for="path in roots" :key="path" class="f-path-chip" :title="path">
+        {{ path }}
+        <button :disabled="busy" @click="removeRoot(path)">×</button>
+      </span>
+      <span v-if="!roots.length" class="f-meta">还没有选择扫描位置</span>
+    </div>
+    <div class="f-toolbar">
       <span>最小大小：</span>
       <button
         v-for="preset in MINIMUMS"
         :key="preset.bytes"
         class="f-pill"
-        :class="{ active: minimum === preset.bytes }"
+        :class="{ active: !customMb.trim() && presetBytes === preset.bytes }"
         :disabled="busy"
-        @click="minimum = preset.bytes"
+        @click="choosePreset(preset.bytes)"
       >
         {{ preset.label }}
       </button>
-      <button class="f-btn" :disabled="busy" @click="scan">重新扫描</button>
+      <input
+        v-model="customMb"
+        class="f-size-input"
+        type="number"
+        min="0.1"
+        step="0.1"
+        placeholder="自定义 MB"
+        :disabled="busy"
+      />
+      <span>MB</span>
+      <button class="f-btn" :disabled="busy" @click="scan">{{ scanId ? '重新扫描' : '开始扫描' }}</button>
     </div>
 
     <div v-if="scanning" class="f-progress">
@@ -281,7 +362,7 @@ onUnmounted(() => {
         </li>
       </ul>
       <div v-else-if="!scanning" class="f-empty">
-        {{ scanId ? '没有找到重复文件' : '点击「重新扫描」查找系统盘里的重复文件' }}
+        {{ scanId ? '没有找到重复文件' : '选择磁盘或文件夹、设定最小大小后，点击「开始扫描」查找重复文件' }}
       </div>
       <div v-if="hasMore && groups.length" style="display: flex; justify-content: center">
         <button class="f-btn" :disabled="busy" @click="loadMore">
