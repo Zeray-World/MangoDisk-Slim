@@ -3,7 +3,7 @@
   "version": "2.1.1",
   "private": true,
   "type": "module",
-  "description": "MangoDisk slim build: scan, review and clean only",
+  "description": "MangoDisk slim build: deep cleanup plus five delete-file tools in a compact desktop window",
   "license": "GPL-3.0-only",
   "scripts": {
     "dev": "vite",

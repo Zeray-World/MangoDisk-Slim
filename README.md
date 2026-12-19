@@ -1,7 +1,7 @@
 <h1 align="center">MangoDisk Slim</h1>
 
 <p align="center">
-  <b>MangoDisk</b>, stripped down to one thing: <b>scan → select → clean → quit</b>
+  <b>MangoDisk</b>, stripped down to deleting files: <b>deep cleanup + 5 delete-file tools</b> in one compact window
 </p>
 
 <p align="center">
@@ -55,11 +55,11 @@ If selected rules are blocked by running programs, this checklist pops up: every
 
 ## What it does
 
-The original MangoDisk is a full toolkit — 10+ feature pages and 11 languages. All I wanted was one thing: **see what's eating space, tick it, clean it.**
+The original MangoDisk is a full toolkit — 10+ feature pages and 11 languages. This fork keeps only what deletes files: **find it, tick it, delete it.**
 
 So this version:
 
-- **Delete-file focused, then expanded** — starting from MangoDisk stripped down to cleanup only, this version adds a large set of new deletion paths (352 Windows rules in total), restores only the file-deleting pages (large files, duplicates, disk space analysis, privacy cleanup, app uninstall + leftovers) as compact pages, and keeps startup items, system optimization, system maintenance, AI explanations, tray and floating windows out so the app stays slim
+- **Delete-file focused, then expanded** — starting from MangoDisk stripped down to cleanup only, this version adds a large set of new deletion paths (352 Windows rules in total), brings back only the file-deleting pages (large files, duplicates, disk space analysis, privacy cleanup, app uninstall + leftovers) as compact pages from the idle screen, and keeps startup items, system optimization, system maintenance, AI explanations, tray and floating windows out so the app stays slim
 - **Rebuilt UI** — from a resizable 1280×800 multi-page app down to a small 420×420 window, with a beginner-friendly tick-list dialog for closing running apps and an optional star reminder
 - **Simplified Chinese only** — the other 10 languages are removed
 - **Upstream engine, fixed where it hurt** — the Rust backend is still the original cleanup engine; fixes cover junction/symlink handling, skipping locked files instead of aborting a whole rule, detecting running programs inside build output, and closing blocking applications before cleaning

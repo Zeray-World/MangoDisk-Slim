@@ -1,7 +1,7 @@
 [package]
 name = "mangodisk"
 version.workspace = true
-description = "MangoDisk slim build: scan, review and clean only"
+description = "MangoDisk slim build: deep cleanup plus five delete-file tools in a compact desktop window"
 authors = ["harry0703"]
 edition.workspace = true
 rust-version.workspace = true
