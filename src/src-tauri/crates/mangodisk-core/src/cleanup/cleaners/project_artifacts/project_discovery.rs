@@ -4,6 +4,7 @@ use super::super::project_artifact_schema::{
 use super::candidate_selection::{
     path_identity_key, path_name_ends_with, path_name_eq, paths_equal,
 };
+use super::protected_application::{is_protected_application_path, is_protected_application_project};
 use super::{ArtifactDraft, DirectoryEntries, ProjectMatch, ProjectTraversalPolicy};
 use crate::{
     cleanup::exclusions::CleanupExclusions,
@@ -79,18 +80,25 @@ pub(super) fn discover_projects(
                 continue;
             }
         };
-        for (rule_index, rule) in rules.iter().enumerate() {
-            if project_matches_entries(
-                &directory,
-                &entries.file_names,
-                &rule.project_match,
-                exclusions,
-            ) {
-                projects.push(ProjectMatch {
-                    rule_index,
-                    project_root: directory.clone(),
-                    allow_descendant_scan: true,
-                });
+        if is_protected_application_project(&directory) {
+            log::debug!(
+                "project_artifact_project_skipped path={} reason=protectedApplication",
+                diagnostic_path(&directory)
+            );
+        } else {
+            for (rule_index, rule) in rules.iter().enumerate() {
+                if project_matches_entries(
+                    &directory,
+                    &entries.file_names,
+                    &rule.project_match,
+                    exclusions,
+                ) {
+                    projects.push(ProjectMatch {
+                        rule_index,
+                        project_root: directory.clone(),
+                        allow_descendant_scan: true,
+                    });
+                }
             }
         }
         if depth >= maximum_depth {
@@ -254,6 +262,13 @@ pub(super) fn collect_artifact_drafts(
         if exclusions.matches(&project.project_root) {
             continue;
         }
+        if is_protected_application_project(&project.project_root) {
+            log::debug!(
+                "project_artifact_project_skipped path={} reason=protectedApplication",
+                diagnostic_path(&project.project_root)
+            );
+            continue;
+        }
         report_path(&project.project_root);
         for artifact in &rules[project.rule_index].artifacts {
             match artifact {
@@ -359,6 +374,11 @@ fn discover_descendant_artifacts(
 }
 
 pub(super) fn validate_candidate(project_root: &Path, candidate: &Path) -> Result<PathBuf, String> {
+    if is_protected_application_project(project_root)
+        || is_protected_application_path(candidate)
+    {
+        return Err("an artifact belongs to a protected installed application".to_string());
+    }
     if paths_equal(candidate, project_root) {
         return Err("an artifact directory cannot equal its project root".to_string());
     }

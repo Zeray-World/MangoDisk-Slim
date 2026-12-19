@@ -133,28 +133,31 @@ fn merge_states(
 }
 
 fn persist_state(primary: &Path, fallback: &Path, state: &StarReminderState) {
+    let Err(error) = write_state(primary, state) else {
+        // The portable record is authoritative; skip the mirror write on the
+        // common path so every launch does not touch two files.
+        return;
+    };
+    if error.kind() == io::ErrorKind::PermissionDenied {
+        // Expected when the portable folder is read-only; the mirror keeps
+        // counting and the next writable launch refreshes the root record.
+        log::info!(
+            "star_reminder_primary_write_skipped path={} reason=permission_denied",
+            mangodisk_platform::diagnostics::text(&primary.display())
+        );
+    } else {
+        log::warn!(
+            "star_reminder_primary_write_failed path={} error={}",
+            mangodisk_platform::diagnostics::text(&primary.display()),
+            mangodisk_platform::diagnostics::text(&error)
+        );
+    }
     if let Err(error) = write_state(fallback, state) {
         log::warn!(
             "star_reminder_fallback_write_failed path={} error={}",
             mangodisk_platform::diagnostics::text(&fallback.display()),
             mangodisk_platform::diagnostics::text(&error)
         );
-    }
-    if let Err(error) = write_state(primary, state) {
-        if error.kind() == io::ErrorKind::PermissionDenied {
-            // Expected when the portable folder is read-only; the mirror keeps
-            // counting and the next writable launch refreshes the root record.
-            log::info!(
-                "star_reminder_primary_write_skipped path={} reason=permission_denied",
-                mangodisk_platform::diagnostics::text(&primary.display())
-            );
-        } else {
-            log::warn!(
-                "star_reminder_primary_write_failed path={} error={}",
-                mangodisk_platform::diagnostics::text(&primary.display()),
-                mangodisk_platform::diagnostics::text(&error)
-            );
-        }
     }
 }
 
@@ -368,7 +371,7 @@ mod tests {
         let third = register_launch(&primary, &fallback);
         assert_eq!(third.launch_count, 3);
         assert_eq!(read_state(&primary), Some(third.clone()));
-        assert_eq!(read_state(&fallback), Some(third));
+        assert_eq!(read_state(&fallback), None);
 
         let json: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&primary).unwrap()).unwrap();
@@ -419,7 +422,7 @@ mod tests {
     }
 
     #[test]
-    fn later_keeps_future_reminders_and_starred_persists_everywhere() {
+    fn later_keeps_future_reminders_and_starred_persists_on_the_primary_record() {
         let directory = TempDirectory::new("dismiss");
         let primary = directory.join("启动次数.json");
         let fallback = directory.join("mirror.json");
@@ -436,7 +439,7 @@ mod tests {
         let starred = apply_choice(&primary, &fallback, StarReminderAction::Starred);
         assert!(starred.starred);
         assert!(read_state(&primary).unwrap().starred);
-        assert!(read_state(&fallback).unwrap().starred);
+        assert!(read_state(&fallback).is_none());
 
         let repeated = apply_choice(&primary, &fallback, StarReminderAction::Starred);
         assert_eq!(repeated, starred);

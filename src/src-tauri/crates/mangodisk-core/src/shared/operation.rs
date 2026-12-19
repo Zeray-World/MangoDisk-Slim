@@ -40,6 +40,7 @@ pub(crate) enum CoordinatedOperationKind {
     SystemSettingsScan,
     SystemSettingsChange,
     SystemMaintenanceScan,
+    #[cfg_attr(not(feature = "ai"), allow(dead_code))]
     SystemMaintenanceExecution,
     PrivacyScan,
     PrivacyExecution,

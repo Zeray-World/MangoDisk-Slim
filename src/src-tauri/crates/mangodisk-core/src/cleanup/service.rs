@@ -1,9 +1,14 @@
 use crate::filesystem::ScanExclusionOptions;
 use crate::system_inventory::SystemInventoryContext;
+use mangodisk_platform::{current_platform, Platform};
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
-    sync::Arc,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
+    },
+    thread,
     time::{Duration, Instant},
 };
 
@@ -26,11 +31,12 @@ use crate::{
     cleanup::applicability::{evaluate_rule, rule_requires_process, Applicability},
     cleanup::cleaners,
     cleanup::exclusions::CleanupExclusions,
+    cleanup::measurement::MeasureResult,
     cleanup::rule_execution::{
         cancelled_action, execute_rule_with_exclusions, measure_owned_rule,
         process_inspection_unavailable_action, DeleteStats, RuleExecutionContext,
     },
-    cleanup::rules::{compile_scan_plan, compile_scoped_rules, registry},
+    cleanup::rules::{compile_scan_plan, compile_scoped_rules, registry, ScanPlan},
     cleanup::source_selection::SourceSelectionPolicy,
     filesystem::metadata::display_path,
     history::HistoryService,
@@ -302,7 +308,7 @@ impl CleanupService {
         progress: F,
     ) -> CoreResult<CleanupResult>
     where
-        F: FnMut(CleanupExecutionProgress),
+        F: FnMut(CleanupExecutionProgress) + Send,
     {
         let operation_id = format!("deep-cleanup-{}", crate::shared::clock::unix_time_ms());
         Self::execute_deep_cleanup_step_with_progress(request, operation_id, progress)
@@ -321,7 +327,7 @@ impl CleanupService {
         progress: F,
     ) -> CoreResult<CleanupResult>
     where
-        F: FnMut(CleanupExecutionProgress),
+        F: FnMut(CleanupExecutionProgress) + Send,
     {
         Self::execute_deep_cleanup_step_with_scope(
             request,
@@ -341,7 +347,7 @@ impl CleanupService {
         progress: F,
     ) -> CoreResult<CleanupResult>
     where
-        F: FnMut(CleanupExecutionProgress),
+        F: FnMut(CleanupExecutionProgress) + Send,
     {
         let exclusion_options = exclusion_options.into();
         Self::execute_deep_cleanup_step_with_scope(
@@ -361,7 +367,7 @@ impl CleanupService {
         progress: F,
     ) -> CoreResult<CleanupResult>
     where
-        F: FnMut(CleanupExecutionProgress),
+        F: FnMut(CleanupExecutionProgress) + Send,
     {
         request.project_roots = super::volume_scope::resolve_selected_volume_roots(
             &request.project_roots,
@@ -385,7 +391,7 @@ impl CleanupService {
         progress: F,
     ) -> CoreResult<CleanupResult>
     where
-        F: FnMut(CleanupExecutionProgress),
+        F: FnMut(CleanupExecutionProgress) + Send,
     {
         let exclusion_options = exclusion_options.into();
         request.project_roots = super::volume_scope::resolve_selected_volume_roots(
@@ -412,7 +418,7 @@ impl CleanupService {
         progress: F,
     ) -> CoreResult<CleanupResult>
     where
-        F: FnMut(CleanupExecutionProgress),
+        F: FnMut(CleanupExecutionProgress) + Send,
     {
         let custom_session = super::custom_session::resolve(
             custom_scan_id,
@@ -445,7 +451,7 @@ impl CleanupService {
         progress: F,
     ) -> CoreResult<CleanupResult>
     where
-        F: FnMut(CleanupExecutionProgress),
+        F: FnMut(CleanupExecutionProgress) + Send,
     {
         let exclusion_options = exclusion_options.into();
         let mut exclusion_options = exclusion_options;
@@ -486,7 +492,7 @@ impl CleanupService {
         progress: F,
     ) -> CoreResult<CleanupResult>
     where
-        F: FnMut(CleanupExecutionProgress),
+        F: FnMut(CleanupExecutionProgress) + Send,
     {
         let operation = OperationGuard::start(CoordinatedOperationKind::Cleanup)?;
         let project_artifacts_selected = request
@@ -622,29 +628,96 @@ impl CleanupService {
             })
             .count();
         progress.emit(preparation_stage(measured_rule_count), None);
-        let mut measured_rules = Vec::with_capacity(selected_rule_indices.len());
-        for rule_index in &selected_rule_indices {
-            operation.ensure_not_cancelled()?;
-            let rule = &ownership_plan.rules[*rule_index];
+        let measure_rule = |rule_index: usize| -> Result<Option<MeasureResult>, String> {
+            let rule = &ownership_plan.rules[rule_index];
             let requires_measurement = requires_preflight_measurement(
                 request.dry_run,
                 source_selection_policy.scope(&rule.id).is_some(),
             );
             if !requires_measurement {
-                measured_rules.push(None);
-                continue;
+                return Ok(None);
             }
-            progress.emit(CleanupExecutionStage::Validating, Some(&rule.id));
-            let measured = measure_owned_rule(
+            measure_owned_rule(
                 &ownership_plan,
-                *rule_index,
+                rule_index,
                 source_selection_policy.scope(&rule.id),
                 &filesystem_exclusions,
-            )?;
-            progress.record_validation(measured.file_count, measured.bytes);
-            progress.emit(CleanupExecutionStage::Validating, Some(&rule.id));
-            measured_rules.push(Some(measured));
-        }
+            )
+            .map(Some)
+        };
+        let measured_rules = if measured_rule_count > 1 {
+            // Independent rules are read-only during preflight, so measure them
+            // in parallel while keeping progress emission ordered afterwards.
+            let worker_count = thread::available_parallelism()
+                .map(|value| value.get())
+                .unwrap_or(2)
+                .min(4)
+                .min(selected_rule_indices.len());
+            let next = AtomicUsize::new(0);
+            let results: Mutex<Vec<Option<Result<Option<MeasureResult>, String>>>> = Mutex::new(
+                (0..selected_rule_indices.len()).map(|_| None).collect(),
+            );
+            thread::scope(|scope| {
+                for _ in 0..worker_count {
+                    scope.spawn(|| loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(&rule_index) = selected_rule_indices.get(index) else {
+                            break;
+                        };
+                        if operation.ensure_not_cancelled().is_err() {
+                            break;
+                        }
+                        let outcome = measure_rule(rule_index);
+                        if let Ok(mut slots) = results.lock() {
+                            slots[index] = Some(outcome);
+                        }
+                    });
+                }
+            });
+            operation.ensure_not_cancelled()?;
+            let mut collected = results.into_inner().unwrap_or_else(|error| error.into_inner());
+            let mut measured = Vec::with_capacity(selected_rule_indices.len());
+            for slot in collected.iter_mut() {
+                let outcome = slot.take().unwrap_or_else(|| {
+                    Err("cleanup preflight measurement did not complete".to_string())
+                });
+                measured.push(outcome.map_err(CoreError::operation_failed)?);
+            }
+            for (rule_index, measurement) in selected_rule_indices.iter().zip(&measured) {
+                if let Some(measured) = measurement {
+                    let rule = &ownership_plan.rules[*rule_index];
+                    progress.emit(CleanupExecutionStage::Validating, Some(&rule.id));
+                    progress.record_validation(measured.file_count, measured.bytes);
+                    progress.emit(CleanupExecutionStage::Validating, Some(&rule.id));
+                }
+            }
+            measured
+        } else {
+            let mut measured = Vec::with_capacity(selected_rule_indices.len());
+            for &rule_index in &selected_rule_indices {
+                operation.ensure_not_cancelled()?;
+                let rule = &ownership_plan.rules[rule_index];
+                let requires_measurement = requires_preflight_measurement(
+                    request.dry_run,
+                    source_selection_policy.scope(&rule.id).is_some(),
+                );
+                if !requires_measurement {
+                    measured.push(None);
+                    continue;
+                }
+                progress.emit(CleanupExecutionStage::Validating, Some(&rule.id));
+                let result = measure_owned_rule(
+                    &ownership_plan,
+                    rule_index,
+                    source_selection_policy.scope(&rule.id),
+                    &filesystem_exclusions,
+                )?;
+                progress.record_validation(result.file_count, result.bytes);
+                progress.emit(CleanupExecutionStage::Validating, Some(&rule.id));
+                measured.push(Some(result));
+            }
+            measured
+        };
         // No filesystem mutation has happened yet. Even executions that skip
         // measurement may still be cancelled cleanly before the first rule.
         operation.ensure_not_cancelled()?;
@@ -678,71 +751,110 @@ impl CleanupService {
         if measured_rule_count > 0 {
             progress.finish_validation();
         }
-        for (rule_index, measured) in selected_rule_indices.into_iter().zip(measured_rules) {
-            let rule = &ownership_plan.rules[rule_index];
-            progress.begin_rule();
-            progress.emit(CleanupExecutionStage::Cleaning, Some(&rule.id));
-            let action = if operation.ensure_not_cancelled().is_err() {
-                cancelled = true;
-                cancelled_action(
-                    &rule.id,
-                    CleanupActionKind::Delete,
-                    measured.as_ref().map_or(0, |measurement| measurement.bytes),
-                )
-            } else {
-                // Process state is volatile. Capture it immediately before each
-                // process-gated rule instead of reusing one snapshot across a
-                // potentially long cleanup batch. The rule execution guard then
-                // refreshes it at a bounded interval while deletion continues.
-                let process_snapshot = if rule.requires_app_close() {
-                    ProcessSnapshot::capture()
-                } else {
-                    Ok(ProcessSnapshot::default())
-                };
-                match process_snapshot {
-                    Ok(process_snapshot) => {
-                        let mut report_item = |path: &Path, stats: &DeleteStats| {
-                            progress.record_item(&rule.id, path, stats);
+        let rule_context = SelectedRuleContext {
+            ownership_plan: &ownership_plan,
+            source_selection_policy: &source_selection_policy,
+            empty_directory_authorizations: &safety.empty_directory_authorizations,
+            operation: &operation,
+            dry_run: request.dry_run,
+            filesystem_exclusions: &filesystem_exclusions,
+        };
+        let parallel_rules = rules_can_run_concurrently(
+            &ownership_plan,
+            &selected_rule_indices,
+            &source_selection_policy,
+        );
+        if parallel_rules {
+            // Rules with disjoint roots do not share files, so a small worker
+            // pool deletes independent trees in parallel while process-gated
+            // and overlapping rules stay on the serial path below.
+            let reporter = Mutex::new(progress);
+            let worker_count = thread::available_parallelism()
+                .map(|value| value.get())
+                .unwrap_or(2)
+                .min(3)
+                .min(selected_rule_indices.len());
+            let next = AtomicUsize::new(0);
+            let slots: Mutex<Vec<Option<CleanupActionResult>>> =
+                Mutex::new((0..selected_rule_indices.len()).map(|_| None).collect());
+            thread::scope(|scope| {
+                for _ in 0..worker_count {
+                    scope.spawn(|| loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(&rule_index) = selected_rule_indices.get(index) else {
+                            break;
                         };
-                        execute_rule_with_exclusions(
-                            rule,
-                            rule_index,
-                            measured,
-                            &RuleExecutionContext {
-                                ownership_plan: &ownership_plan,
-                                process_snapshot: &process_snapshot,
-                                source_scope: source_selection_policy.scope(&rule.id),
-                                empty_directory_authorizations: safety
-                                    .empty_directory_authorizations
-                                    .get(&rule.id),
-                                operation: &operation,
-                                dry_run: request.dry_run,
-                            },
-                            &filesystem_exclusions,
-                            &mut report_item,
-                        )
-                    }
-                    Err(error) => {
-                        log::warn!(
-                            "cleanup_rule_process_snapshot_failed rule_id={} error={}",
-                            rule.id,
-                            mangodisk_platform::diagnostics::text(&error)
-                        );
-                        process_inspection_unavailable_action(
-                            &rule.id,
-                            measured.as_ref().map_or(0, |measurement| measurement.bytes),
-                        )
-                    }
+                        let rule = &ownership_plan.rules[rule_index];
+                        let measured = measured_rules[index].clone();
+                        {
+                            let mut reporter =
+                                reporter.lock().unwrap_or_else(|error| error.into_inner());
+                            reporter.begin_rule();
+                            reporter.emit(CleanupExecutionStage::Cleaning, Some(&rule.id));
+                        }
+                        let action = if operation.ensure_not_cancelled().is_err() {
+                            cancelled_action(
+                                &rule.id,
+                                CleanupActionKind::Delete,
+                                measured.as_ref().map_or(0, |measurement| measurement.bytes),
+                            )
+                        } else {
+                            let mut report_item = |path: &Path, stats: &DeleteStats| {
+                                let mut reporter =
+                                    reporter.lock().unwrap_or_else(|error| error.into_inner());
+                                reporter.record_item(&rule.id, path, stats);
+                            };
+                            run_selected_rule(&rule_context, rule_index, measured, &mut report_item)
+                        };
+                        {
+                            let mut reporter =
+                                reporter.lock().unwrap_or_else(|error| error.into_inner());
+                            reporter.record_action(&action);
+                            reporter.emit(CleanupExecutionStage::Cleaning, Some(&rule.id));
+                        }
+                        let mut slots = slots.lock().unwrap_or_else(|error| error.into_inner());
+                        slots[index] = Some(action);
+                    });
                 }
-            };
-            if action.reason_code == Some(crate::cleanup::CleanupActionReason::Cancelled) {
-                cancelled = true;
+            });
+            progress = reporter.into_inner().unwrap_or_else(|error| error.into_inner());
+            let mut slots = slots.into_inner().unwrap_or_else(|error| error.into_inner());
+            for action in slots.drain(..).flatten() {
+                if action.reason_code == Some(crate::cleanup::CleanupActionReason::Cancelled) {
+                    cancelled = true;
+                }
+                // Keep every action that actually ran: a worker may have
+                // finished deleting while another rule observed the cancel.
+                actions.push(action);
             }
-            progress.record_action(&action);
-            progress.emit(CleanupExecutionStage::Cleaning, Some(&rule.id));
-            actions.push(action);
-            if cancelled {
-                break;
+        } else {
+            for (index, &rule_index) in selected_rule_indices.iter().enumerate() {
+                let rule = &ownership_plan.rules[rule_index];
+                let measured = measured_rules[index].clone();
+                progress.begin_rule();
+                progress.emit(CleanupExecutionStage::Cleaning, Some(&rule.id));
+                let action = if operation.ensure_not_cancelled().is_err() {
+                    cancelled = true;
+                    cancelled_action(
+                        &rule.id,
+                        CleanupActionKind::Delete,
+                        measured.as_ref().map_or(0, |measurement| measurement.bytes),
+                    )
+                } else {
+                    let mut report_item = |path: &Path, stats: &DeleteStats| {
+                        progress.record_item(&rule.id, path, stats);
+                    };
+                    run_selected_rule(&rule_context, rule_index, measured, &mut report_item)
+                };
+                if action.reason_code == Some(crate::cleanup::CleanupActionReason::Cancelled) {
+                    cancelled = true;
+                }
+                progress.record_action(&action);
+                progress.emit(CleanupExecutionStage::Cleaning, Some(&rule.id));
+                actions.push(action);
+                if cancelled {
+                    break;
+                }
             }
         }
         if !cancelled {
@@ -831,6 +943,95 @@ impl CleanupService {
             history_saved,
         })
     }
+}
+
+struct SelectedRuleContext<'a> {
+    ownership_plan: &'a ScanPlan,
+    source_selection_policy: &'a SourceSelectionPolicy,
+    empty_directory_authorizations:
+        &'a Arc<super::custom_session::EmptyDirectoryAuthorizations>,
+    operation: &'a OperationGuard,
+    dry_run: bool,
+    filesystem_exclusions: &'a CleanupExclusions,
+}
+
+fn run_selected_rule(
+    context: &SelectedRuleContext<'_>,
+    rule_index: usize,
+    measured: Option<MeasureResult>,
+    report_item: &mut dyn FnMut(&Path, &DeleteStats),
+) -> CleanupActionResult {
+    let rule = &context.ownership_plan.rules[rule_index];
+    // Process state is volatile. Capture it immediately before each
+    // process-gated rule instead of reusing one snapshot across a potentially
+    // long cleanup batch. The rule execution guard then refreshes it at a
+    // bounded interval while deletion continues.
+    let process_snapshot = if rule.requires_app_close() {
+        ProcessSnapshot::capture()
+    } else {
+        Ok(ProcessSnapshot::default())
+    };
+    match process_snapshot {
+        Ok(process_snapshot) => execute_rule_with_exclusions(
+            rule,
+            rule_index,
+            measured,
+            &RuleExecutionContext {
+                ownership_plan: context.ownership_plan,
+                process_snapshot: &process_snapshot,
+                source_scope: context.source_selection_policy.scope(&rule.id),
+                empty_directory_authorizations: context
+                    .empty_directory_authorizations
+                    .get(&rule.id),
+                operation: context.operation,
+                dry_run: context.dry_run,
+            },
+            context.filesystem_exclusions,
+            report_item,
+        ),
+        Err(error) => {
+            log::warn!(
+                "cleanup_rule_process_snapshot_failed rule_id={} error={}",
+                rule.id,
+                mangodisk_platform::diagnostics::text(&error)
+            );
+            process_inspection_unavailable_action(
+                &rule.id,
+                measured.map_or(0, |measurement| measurement.bytes),
+            )
+        }
+    }
+}
+
+fn rules_can_run_concurrently(
+    plan: &ScanPlan,
+    selected: &[usize],
+    policy: &SourceSelectionPolicy,
+) -> bool {
+    if selected.len() < 2 {
+        return false;
+    }
+    for &index in selected {
+        let rule = &plan.rules[index];
+        if rule.requires_app_close() || policy.scope(&rule.id).is_some() {
+            return false;
+        }
+    }
+    let platform = current_platform();
+    for (position, &left) in selected.iter().enumerate() {
+        for &right in &selected[position + 1..] {
+            for left_root in &plan.rules[left].roots {
+                for right_root in &plan.rules[right].roots {
+                    if platform.path_is_same_or_child(left_root, right_root)
+                        || platform.path_is_same_or_child(right_root, left_root)
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    true
 }
 
 /// Limits the expensive read-only traversal to cases that cannot safely derive

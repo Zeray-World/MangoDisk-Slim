@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 
 import type { TraversalProgress } from '@/lib/models/presentation/progress';
+import type { FeatureEntry } from '@/mini/features';
 import { formatBytes } from '@/mini/presentation';
 
 const props = defineProps<{
@@ -12,7 +13,15 @@ const props = defineProps<{
   diskLabel: string;
   customCount: number;
 }>();
-const emit = defineEmits<{ scan: []; cancel: []; custom: [] }>();
+const emit = defineEmits<{ scan: []; cancel: []; custom: []; feature: [feature: FeatureEntry] }>();
+
+const FEATURE_ENTRIES: Array<{ id: FeatureEntry; label: string }> = [
+  { id: 'large-files', label: '大文件' },
+  { id: 'duplicates', label: '重复文件' },
+  { id: 'analysis', label: '空间分析' },
+  { id: 'privacy', label: '隐私清理' },
+  { id: 'uninstall', label: '卸载应用' },
+];
 
 const foundBytes = computed(() => props.progress?.foundBytes ?? 0);
 const currentPath = computed(() => props.progress?.currentPath ?? '');
@@ -52,6 +61,16 @@ const stepText = computed(() => {
         自定义清理内容
         <span v-if="customCount" class="custom-count">{{ customCount }}</span>
       </button>
+      <div class="features">
+        <button
+          v-for="entry in FEATURE_ENTRIES"
+          :key="entry.id"
+          class="feature"
+          @click="emit('feature', entry.id)"
+        >
+          {{ entry.label }}
+        </button>
+      </div>
       <p v-if="error" class="error">{{ error }}</p>
     </template>
 
@@ -170,6 +189,28 @@ const stepText = computed(() => {
   color: var(--accent-strong);
   font-size: 10px;
   font-weight: 600;
+}
+
+.features {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  max-width: 320px;
+}
+
+.feature {
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-soft);
+  font-size: 10.5px;
+}
+
+.feature:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
 }
 
 .error {

@@ -11,6 +11,7 @@ pub mod memory_sampling;
 pub mod metrics;
 pub mod models;
 pub mod network;
+#[cfg(feature = "ai")]
 pub mod network_addresses;
 pub mod network_traffic;
 pub mod process_cpu;

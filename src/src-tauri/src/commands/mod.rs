@@ -1,8 +1,17 @@
+pub(crate) mod analysis;
 pub(crate) mod app_state;
 pub(crate) mod application_restart;
+pub(crate) mod applications;
 pub(crate) mod cleanup;
 pub(crate) mod custom_rules;
+pub(crate) mod duplicate_files;
 pub(crate) mod error;
+pub(crate) mod file_icons;
+pub(crate) mod file_manager;
+pub(crate) mod folder_selection;
+pub(crate) mod large_files;
+pub(crate) mod permanent_delete;
+pub(crate) mod privacy;
 pub(crate) mod star_reminder;
 pub(crate) mod volumes;
 pub(crate) mod window_layout;

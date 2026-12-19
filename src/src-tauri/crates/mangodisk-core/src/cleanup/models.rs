@@ -416,11 +416,16 @@ pub struct CleanupExecutionProgress {
     pub current_item_path: Option<String>,
     pub current_rule_affected_item_count: u64,
     pub current_rule_released_bytes: u64,
+    /// Retained in-process for summaries; omitted from desktop event payloads
+    /// because the slim UI never renders per-rule history.
+    #[serde(skip_serializing)]
     pub completed_rule_results: Vec<CleanupExecutionRuleResult>,
     pub validated_rule_count: u64,
     pub completed_rule_count: u64,
     pub total_rule_count: u64,
+    #[serde(skip_serializing)]
     pub checked_item_count: u64,
+    #[serde(skip_serializing)]
     pub checked_bytes: u64,
     pub affected_item_count: u64,
     pub released_bytes: u64,

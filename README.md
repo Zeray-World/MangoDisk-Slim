@@ -23,6 +23,10 @@
 
 ## What's new in this release
 
+- **大更新（2026-12-19）** — see [CHANGELOG.md](CHANGELOG.md) for the full list:
+  - **DeepSeek Harness (DSH) protection** — fixed the false positive where `project.node-build-artifacts` treated `DSH_Desktop\resources\app` as an ordinary Node project and deleted its bundled `node_modules`. DSH package identity, `.dsh` / `DSH_Desktop` paths, `app.dshpurge-*` backups and unpacked Electron `resources/app` directories are now protected before any artifact is planned or deleted.
+  - **Five delete-file pages restored** — 大文件清理 (large files), 重复文件清理 (duplicates), 磁盘空间分析 (disk space analysis), 隐私清理 (privacy cleanup) and 应用卸载与残留清理 (app uninstall + leftovers) are back as compact pages from the idle screen; nothing unrelated (startup, system tuning, AI, tray, etc.) was added.
+  - **Performance and size** — unused AI/HTTP stack excluded from the build, release LTO/strip profile, bounded parallel cleanup for independent roots, per-volume scan scheduling, leaner progress payloads, plus robustness fixes (atomic custom-rule saves, async path/icon commands, single-write star reminder).
 - **Much bigger cleanup coverage** — built on MangoDisk stripped down to cleanup only, this release adds **253 new deletion paths**: 13 system and 240 application rules covering caches, logs, temporary files, crash dumps and diagnostic reports across Windows and common applications. Every rule is declarative and file-only: cookies, passwords, browsing history, sessions, databases and user documents are excluded.
 - **Beginner-friendly close-app checklist** — if selected cleanup rules are blocked by running applications, clicking clean opens a simple checklist instead of a scary prompt. Each app is shown with its icon, process names and related cleanup items and is ticked by default; beginners can just hit **关闭所选并清理** to close the ticked apps and clean in one click, tap **全部不选** to keep everything, or untick one app to keep only that program running while its related items are skipped. Ticked apps are closed gracefully first, then force-closed only if they stay open.
 - **Star reminder** — on the 3rd, 20th and 100th launch a small square card (using the `1.ico` beside the exe) shows how many times the app has been opened and invites you to star the repository. **下次再说** dismisses it for now, **点过啦** stops it permanently, and **现在就去点** opens the project page in your default browser and stops future reminders. The launch count lives in `启动次数.json` next to the exe and is never uploaded.
@@ -55,7 +59,7 @@ The original MangoDisk is a full toolkit — 10+ feature pages and 11 languages.
 
 So this version:
 
-- **Cleanup only, then expanded** — starting from MangoDisk stripped down to cleanup only, this version adds a large set of new deletion paths (352 Windows rules in total) and makes closing blocking apps / select-all cleaning effortless for non-technical users; space analysis, duplicate files, large files, privacy cleanup, startup items, app uninstall, system optimization, and AI explanations are all gone
+- **Delete-file focused, then expanded** — starting from MangoDisk stripped down to cleanup only, this version adds a large set of new deletion paths (352 Windows rules in total), restores only the file-deleting pages (large files, duplicates, disk space analysis, privacy cleanup, app uninstall + leftovers) as compact pages, and keeps startup items, system optimization, system maintenance, AI explanations, tray and floating windows out so the app stays slim
 - **Rebuilt UI** — from a resizable 1280×800 multi-page app down to a small 420×420 window, with a beginner-friendly tick-list dialog for closing running apps and an optional star reminder
 - **Simplified Chinese only** — the other 10 languages are removed
 - **Upstream engine, fixed where it hurt** — the Rust backend is still the original cleanup engine; fixes cover junction/symlink handling, skipping locked files instead of aborting a whole rule, detecting running programs inside build output, and closing blocking applications before cleaning
@@ -64,7 +68,7 @@ So this version:
 | | Original | Slim |
 |---|---|---|
 | Window | 1280×800, resizable | 420×420, grows to 880×560 after scanning |
-| Feature pages | 10+ | 1 |
+| Feature pages | 10+ | 1 + 5 delete-file pages |
 | Frontend files | 250+ | 30 |
 | Frontend bundle | several MB | ~450 KB |
 | Languages | 11 | Simplified Chinese only |

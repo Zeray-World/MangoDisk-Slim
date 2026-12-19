@@ -8,7 +8,9 @@ rust-version.workspace = true
 
 [lib]
 name = "mangodisk_lib"
-crate-type = ["cdylib", "rlib", "staticlib"]
+# Desktop-only slim build: the binary links the rlib directly. Keeping cdylib
+# made MinGW ld fail with "export ordinal too large" under LTO.
+crate-type = ["rlib", "staticlib"]
 
 [features]
 default = []
@@ -19,6 +21,7 @@ tauri-build = { version = "2.7.1", features = [] }
 
 [dependencies]
 base64 = "0.22"
+blake3 = "1.8.7"
 log = "0.4.34"
 mangodisk-core = { path = "crates/mangodisk-core" }
 mangodisk-platform = { path = "crates/mangodisk-platform" }
@@ -27,4 +30,9 @@ serde_json = "1.0.151"
 tauri = { version = "2.12.1", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-log = "2.10.0"
+tauri-plugin-opener = "2.7.0"
 tauri-plugin-single-instance = "2.5.2"
+tokio = { version = "1.53.2", features = ["sync"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+icns = "0.5.0"

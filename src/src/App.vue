@@ -16,6 +16,12 @@ import { cleanupResult, snapshot } from '@/lib/utils/cleanup/cleanup-rule-text';
 import { buildCloseAppItems, type CloseAppItem } from '@/mini/close-apps';
 import CleanStage from '@/mini/clean-stage.vue';
 import CustomStage from '@/mini/custom-stage.vue';
+import type { FeatureEntry } from '@/mini/features';
+import MdAnalysis from '@/mini/md-analysis.vue';
+import MdDuplicates from '@/mini/md-duplicates.vue';
+import MdLargeFiles from '@/mini/md-large-files.vue';
+import MdPrivacy from '@/mini/md-privacy.vue';
+import MdUninstall from '@/mini/md-uninstall.vue';
 import {
   DEFAULT_ICON_SRC,
   iconSrcFor,
@@ -51,9 +57,35 @@ import {
 } from '@/mini/star-reminder';
 import TitleBar from '@/mini/title-bar.vue';
 
-type Phase = 'idle' | 'custom' | 'scanning' | 'result' | 'cleaning' | 'done';
+type Phase = 'idle' | 'custom' | 'scanning' | 'result' | 'cleaning' | 'done' | FeatureEntry;
 
 const phase = ref<Phase>('idle');
+const featureBusy = ref(false);
+
+function isFeaturePhase(value: Phase): value is FeatureEntry {
+  return (
+    value === 'large-files' ||
+    value === 'duplicates' ||
+    value === 'analysis' ||
+    value === 'privacy' ||
+    value === 'uninstall'
+  );
+}
+
+async function openFeature(feature: FeatureEntry): Promise<void> {
+  if (busy()) return;
+  error.value = '';
+  featureBusy.value = false;
+  phase.value = feature;
+  await setLayout('expanded');
+}
+
+async function closeFeature(): Promise<void> {
+  if (featureBusy.value) return;
+  phase.value = 'idle';
+  featureBusy.value = false;
+  await setLayout('compact');
+}
 const scan = ref<PresentedCleanupScanResult | null>(null);
 const progress = ref<TraversalProgress | null>(null);
 const execProgress = ref<CleanupExecutionProgress | null>(null);
@@ -81,6 +113,7 @@ const disabledBuiltinIds = ref<string[]>([]);
 // The last scan is the only source of truth for which built-in rules exist on
 // this machine, so the editor lists them from there.
 const builtinCatalog = ref<BuiltinRuleEntry[]>([]);
+const builtinCatalogSignature = ref('');
 const customScanRules = ref<ReturnType<typeof toScanRule>[]>([]);
 const customScanId = ref<number | null>(null);
 const starReminder = ref<StarReminderState | null>(null);
@@ -103,6 +136,7 @@ const customIcons = computed<Record<string, string>>(() => {
 const adminRequiredRuleIds = computed(() =>
   customRules.value.filter(rule => rule.requiresAdmin).map(rule => ruleIdOf(rule))
 );
+const adminRequiredSet = computed(() => new Set(adminRequiredRuleIds.value));
 
 /** Disabled custom rules and disabled built-in rules never reach the list. */
 const disabledRuleIds = computed(() => {
@@ -154,10 +188,12 @@ async function loadDisk(): Promise<void> {
 
 async function resolveCustomFileIcons(rules: CustomRuleRecord[]): Promise<Map<string, string>> {
   const icons = new Map<string, string>();
-  for (const rule of rules) {
-    if (rule.icon.kind !== 'file' || !rule.icon.value) continue;
-    const dataUrl = await readIcon(rule.icon.value);
-    if (dataUrl) icons.set(rule.id, dataUrl);
+  const pending = rules.filter(rule => rule.icon.kind === 'file' && rule.icon.value);
+  const resolved = await Promise.all(
+    pending.map(async rule => ({ id: rule.id, dataUrl: await readIcon(rule.icon.value ?? '') }))
+  );
+  for (const { id, dataUrl } of resolved) {
+    if (dataUrl) icons.set(id, dataUrl);
   }
   return icons;
 }
@@ -166,7 +202,10 @@ async function loadCustomRules(): Promise<void> {
   const document = await loadCustomCleanup();
   customRules.value = document.rules;
   disabledBuiltinIds.value = document.disabledBuiltinIds;
-  if (document.builtinCatalog.length) builtinCatalog.value = document.builtinCatalog;
+  if (document.builtinCatalog.length) {
+    builtinCatalog.value = document.builtinCatalog;
+    builtinCatalogSignature.value = JSON.stringify(document.builtinCatalog);
+  }
   customFileIcons.value = await resolveCustomFileIcons(document.rules);
 }
 
@@ -239,18 +278,22 @@ async function startScan(): Promise<void> {
       customNames[ruleIdOf(rule)] = rule.name.trim();
     }
     const presented = snapshot(raw, resolveCleanupMessage, customNames);
-    builtinCatalog.value = presented.rules
+    const nextCatalog = presented.rules
       .filter(rule => !rule.ruleId.startsWith('custom.'))
       .map(rule => ({ id: rule.ruleId, name: rule.name, group: rule.categoryLabel }));
-    void persistBuiltinCatalog();
+    const nextSignature = JSON.stringify(nextCatalog);
+    builtinCatalog.value = nextCatalog;
+    if (nextSignature !== builtinCatalogSignature.value) {
+      builtinCatalogSignature.value = nextSignature;
+      void persistBuiltinCatalog();
+    }
     const visible = {
       ...presented,
       rules: presented.rules.filter(rule => !disabledRuleIds.value.has(rule.ruleId)),
     };
     scan.value = visible;
-    // Rules that need their application closed are left unchecked: this shell
-    // has no close-applications step, so selecting them would only produce
-    // partial results. They stay manually selectable.
+    // Rules that need their application closed stay unchecked by default:
+    // selecting them opens the close-application checklist before cleaning.
     selected.value = new Set(
       visible.rules
         .filter(
@@ -261,7 +304,7 @@ async function startScan(): Promise<void> {
             rule.defaultSelected &&
             !rule.requiresAppClose &&
             rule.status !== 'requiresClose' &&
-            (elevated.value || !adminRequiredRuleIds.value.includes(rule.ruleId))
+            (elevated.value || !adminRequiredSet.value.has(rule.ruleId))
         )
         .map(rule => rule.ruleId)
     );
@@ -314,7 +357,7 @@ function selectMany(ruleIds: string[], value: boolean): void {
 async function startClean(): Promise<void> {
   if (busy() || !selected.value.size) return;
   const cleanable = [...selected.value].filter(
-    ruleId => elevated.value || !adminRequiredRuleIds.value.includes(ruleId)
+    ruleId => elevated.value || !adminRequiredSet.value.has(ruleId)
   );
   if (!cleanable.length) return;
   error.value = '';
@@ -479,6 +522,7 @@ function onKeydown(event: KeyboardEvent): void {
     if (phase.value === 'custom') void closeCustomEditor();
     else if (phase.value === 'scanning') void cancelScan();
     else if (phase.value === 'cleaning') void cancelClean();
+    else if (isFeaturePhase(phase.value)) void closeFeature();
     else if (phase.value === 'idle' || phase.value === 'done') closeWindow();
   }
 }
@@ -549,9 +593,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
   <div class="app">
     <TitleBar
       :elevated="elevated"
-      :busy="busy() || phase === 'custom'"
+      :busy="busy() || phase === 'custom' || featureBusy"
       :elevating="elevating"
-      :compact="phase !== 'result'"
+      :compact="phase !== 'result' && !isFeaturePhase(phase)"
       @elevate="elevate"
     />
 
@@ -577,6 +621,37 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
       @scan="startScan"
       @cancel="cancelScan"
       @custom="openCustomEditor"
+      @feature="openFeature"
+    />
+
+    <MdLargeFiles
+      v-else-if="phase === 'large-files'"
+      @back="closeFeature"
+      @busy="featureBusy = $event"
+    />
+
+    <MdDuplicates
+      v-else-if="phase === 'duplicates'"
+      @back="closeFeature"
+      @busy="featureBusy = $event"
+    />
+
+    <MdAnalysis
+      v-else-if="phase === 'analysis'"
+      @back="closeFeature"
+      @busy="featureBusy = $event"
+    />
+
+    <MdPrivacy
+      v-else-if="phase === 'privacy'"
+      @back="closeFeature"
+      @busy="featureBusy = $event"
+    />
+
+    <MdUninstall
+      v-else-if="phase === 'uninstall'"
+      @back="closeFeature"
+      @busy="featureBusy = $event"
     />
 
     <ResultStage

@@ -7,6 +7,7 @@ mod services;
 
 use log::LevelFilter;
 use mangodisk_core::{configure_application_paths, ApplicationPaths};
+use services::application_uninstall_catalog::ApplicationUninstallCatalogCache;
 use tauri::Manager;
 use tauri_plugin_log::RotationStrategy;
 
@@ -49,6 +50,8 @@ pub fn run() {
 
     let app = builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(ApplicationUninstallCatalogCache::default())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(LevelFilter::Info)
@@ -75,6 +78,50 @@ pub fn run() {
             commands::star_reminder::dismiss_star_reminder,
             commands::star_reminder::read_star_reminder_icon,
             commands::star_reminder::open_star_reminder_project,
+            commands::analysis::analyze_path,
+            commands::analysis::cancel_analysis,
+            commands::analysis::export_analysis_result,
+            commands::analysis::list_analysis_remainder,
+            commands::analysis::release_analysis_remainder,
+            commands::large_files::find_large_files,
+            commands::large_files::filter_large_files,
+            commands::large_files::cancel_large_files,
+            commands::duplicate_files::find_duplicate_files,
+            commands::duplicate_files::cancel_duplicate_files,
+            commands::duplicate_files::get_duplicate_file_groups,
+            commands::duplicate_files::delete_duplicate_files_permanently,
+            commands::permanent_delete::delete_files_permanently,
+            commands::permanent_delete::delete_analysis_entry_permanently,
+            commands::permanent_delete::delete_analysis_entries_permanently,
+            commands::privacy::scan_privacy,
+            commands::privacy::cancel_privacy_scan,
+            commands::privacy::get_privacy_details,
+            commands::privacy::prepare_privacy_execution,
+            commands::privacy::close_privacy_browsers,
+            commands::privacy::refresh_privacy_browser_status,
+            commands::privacy::execute_privacy,
+            commands::privacy::cancel_privacy_execution,
+            commands::applications::prepare_application_uninstall_batch,
+            commands::applications::execute_application_uninstall_batch,
+            commands::applications::cancel_application_uninstall_execution,
+            commands::applications::close_application_uninstall_applications,
+            commands::applications::get_application_icons,
+            commands::applications::scan_application_leftovers,
+            commands::applications::scan_application_uninstall_catalog,
+            commands::applications::open_windows_installed_apps,
+            commands::applications::remove_application_record,
+            commands::applications::log_application_uninstall_details,
+            commands::applications::describe_application_identity,
+            commands::applications::cancel_application_uninstall_catalog_scan,
+            commands::applications::execute_application_leftovers,
+            commands::applications::cancel_application_leftovers,
+            commands::file_icons::get_file_icons,
+            commands::file_manager::reveal_in_file_manager,
+            commands::file_manager::open_analysis_entry,
+            commands::file_manager::open_large_file_entry,
+            commands::file_manager::open_duplicate_file_entry,
+            commands::file_manager::open_application_log_directory,
+            commands::folder_selection::filter_directory_paths,
         ])
         .setup(move |app| {
             runtime_diagnostics::install_panic_logging();

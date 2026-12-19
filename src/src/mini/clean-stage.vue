@@ -94,14 +94,16 @@ const percent = computed(() => {
   if (props.phase === 'done') return 100;
   const progress = props.progress;
   if (!progress) return 6;
-  // Volume is the honest denominator: a 6 GB rule is not 1/18 of the work.
+  const ruleRatio = progress.totalRuleCount
+    ? (progress.completedRuleCount / progress.totalRuleCount) * 100
+    : 0;
   if (props.expectedBytes > 0) {
-    const ratio = (progress.releasedBytes / props.expectedBytes) * 100;
-    // Keep a sliver visible so the bar never looks dead before the first byte.
-    return Math.min(99, Math.max(2, Math.round(ratio)));
+    // Blend volume and completed rules: a single huge rule cannot pin the bar
+    // at 99%, and skipped files cannot freeze it near zero.
+    const byteRatio = (progress.releasedBytes / props.expectedBytes) * 100;
+    return Math.min(99, Math.max(2, Math.round(byteRatio * 0.7 + ruleRatio * 0.3)));
   }
-  if (!progress.totalRuleCount) return 6;
-  return Math.min(99, Math.round((progress.completedRuleCount / progress.totalRuleCount) * 100));
+  return Math.min(99, Math.max(2, Math.round(ruleRatio)));
 });
 
 const currentRuleId = computed(() => props.progress?.currentRuleId ?? '');

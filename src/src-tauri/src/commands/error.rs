@@ -26,7 +26,19 @@ pub struct CommandError {
 
 pub type CommandResult<T> = Result<T, CommandError>;
 
+/// Converts an adapter result into the stable command error protocol when the
+/// native operation is already non-blocking and does not need a worker task.
+pub fn into_command_result<T, E>(operation: &'static str, result: Result<T, E>) -> CommandResult<T>
+where
+    E: Any + Display,
+{
+    result.map_err(|error| CommandError::operation(operation, error))
+}
+
 impl CommandError {
+    pub(super) fn invalid_input(operation: &'static str) -> Self {
+        Self::new(CommandErrorCode::InvalidInput, operation, false)
+    }
     fn operation<E>(operation: &'static str, error: E) -> Self
     where
         E: Any + Display,
@@ -107,6 +119,16 @@ where
         .await
         .map_err(|error| CommandError::task_join(operation, error))?
         .map_err(|error| CommandError::operation(operation, error))
+}
+
+pub async fn run_blocking_value<T, F>(operation: &'static str, task: F) -> CommandResult<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(task)
+        .await
+        .map_err(|error| CommandError::task_join(operation, error))
 }
 
 

@@ -431,17 +431,18 @@ impl CleanupScanService {
             .map(|value| value.get())
             .unwrap_or(2)
             .min(CLEANUP_SCAN_WORKER_LIMIT);
-        let (worker_count, scheduling_classes) =
-            scan_worker_count(&plan, &volumes, available_workers);
+        let (worker_groups, scheduling_classes) =
+            scan_worker_groups(&plan, &volumes, available_workers);
+        let worker_count: usize = worker_groups.iter().map(|group| group.worker_count).sum();
         log::info!(
             "cleanup_scan_scheduler_configured worker_count={worker_count} available_worker_count={available_workers} device_classes={scheduling_classes}"
         );
         let filesystem_scan_started = Instant::now();
-        let measurements = measure_scan_plan(
+        let measurements = measure_scan_plan_grouped(
             &plan,
             &progress,
             operation.cancelled(),
-            worker_count,
+            &worker_groups,
             &filesystem_exclusions,
         )
         .map_err(|error| {
@@ -899,11 +900,27 @@ fn is_macos_user_cache_root(path: &Path) -> bool {
     path.starts_with(user_directories.cache_directory())
 }
 
+#[cfg(test)]
 fn measure_scan_plan(
     plan: &ScanPlan,
     progress: &Arc<ProgressTracker>,
     cancelled: &AtomicBool,
     worker_count: usize,
+    exclusions: &CleanupExclusions,
+) -> Result<ScanPlanMeasurements, String> {
+    let task_count = plan.root_tasks.len();
+    let groups = vec![ScanWorkerGroup {
+        task_indices: (0..task_count).collect(),
+        worker_count: worker_count.max(1).min(task_count.max(1)),
+    }];
+    measure_scan_plan_grouped(plan, progress, cancelled, &groups, exclusions)
+}
+
+fn measure_scan_plan_grouped(
+    plan: &ScanPlan,
+    progress: &Arc<ProgressTracker>,
+    cancelled: &AtomicBool,
+    groups: &[ScanWorkerGroup],
     exclusions: &CleanupExclusions,
 ) -> Result<ScanPlanMeasurements, String> {
     let mut measured = (0..plan.rules.len())
@@ -931,22 +948,31 @@ fn measure_scan_plan(
             empty_directories_by_rule,
         });
     }
-    let worker_count = worker_count.max(1).min(plan.root_tasks.len());
+    let worker_count = groups
+        .iter()
+        .map(|group| group.worker_count)
+        .sum::<usize>()
+        .max(1);
     let completed_task_count = thread::scope(|scope| -> Result<usize, String> {
-        let next_task = Arc::new(AtomicUsize::new(0));
         // The channel carries root aggregates, never individual files. Matching
         // its capacity to worker count bounds memory while providing backpressure.
         let (result_sender, result_receiver) = sync_channel(worker_count);
-        let workers = (0..worker_count)
-            .map(|_| {
+        let mut workers = Vec::new();
+        for group in groups {
+            let next_task = Arc::new(AtomicUsize::new(0));
+            for _ in 0..group.worker_count {
                 let result_sender = result_sender.clone();
                 let progress = Arc::clone(progress);
                 let next_task = Arc::clone(&next_task);
-                scope.spawn(move || loop {
+                let task_indices = &group.task_indices;
+                workers.push(scope.spawn(move || loop {
                     if cancelled.load(Ordering::Relaxed) {
                         break;
                     }
-                    let task_index = next_task.fetch_add(1, Ordering::Relaxed);
+                    let local_index = next_task.fetch_add(1, Ordering::Relaxed);
+                    let Some(&task_index) = task_indices.get(local_index) else {
+                        break;
+                    };
                     let Some(task) = plan.root_tasks.get(task_index) else {
                         break;
                     };
@@ -978,9 +1004,9 @@ fn measure_scan_plan(
                     if result_sender.send(result).is_err() {
                         break;
                     }
-                })
-            })
-            .collect::<Vec<_>>();
+                }));
+            }
+        }
         drop(result_sender);
 
         let mut completed_task_count = 0;
@@ -1064,31 +1090,48 @@ fn measure_scan_plan(
     })
 }
 
-fn scan_worker_count(
+struct ScanWorkerGroup {
+    task_indices: Vec<usize>,
+    worker_count: usize,
+}
+
+/// Builds one worker pool per participating volume so a slow mechanical or
+/// removable volume no longer throttles fast SSDs in the same plan. Tasks that
+/// share a volume keep that volume's conservative device limit.
+fn scan_worker_groups(
     plan: &ScanPlan,
     volumes: &[VolumeInfo],
     available_workers: usize,
-) -> (usize, String) {
+) -> (Vec<ScanWorkerGroup>, String) {
     let mut classes = Vec::new();
-    let mut device_limit = CLEANUP_SCAN_WORKER_LIMIT;
-    for task in &plan.root_tasks {
-        let scheduling = volumes
-            .iter()
-            .find(|volume| {
-                current_platform().paths_equal(Path::new(&volume.mount_point), &task.volume_root)
-            })
-            .map(|volume| volume.scan_concurrency)
-            .unwrap_or_else(|| {
-                mangodisk_platform::ScanConcurrency::conservative(ScanDeviceClass::Unknown)
-            });
-        device_limit = device_limit.min(scheduling.worker_limit);
+    let mut order: Vec<String> = Vec::new();
+    let mut buckets: HashMap<String, (usize, Vec<usize>)> = HashMap::new();
+    for (task_index, task) in plan.root_tasks.iter().enumerate() {
+        let matched = volumes.iter().find(|volume| {
+            current_platform().paths_equal(Path::new(&volume.mount_point), &task.volume_root)
+        });
+        let (key, scheduling) = match matched {
+            Some(volume) => (
+                volume.mount_point.clone(),
+                volume.scan_concurrency,
+            ),
+            None => (
+                "__unknown__".to_string(),
+                mangodisk_platform::ScanConcurrency::conservative(ScanDeviceClass::Unknown),
+            ),
+        };
         if !classes.contains(&scheduling.class) {
             classes.push(scheduling.class);
         }
+        let bucket = buckets.entry(key.clone()).or_insert_with(|| {
+            order.push(key.clone());
+            (scheduling.worker_limit, Vec::new())
+        });
+        bucket.0 = bucket.0.min(scheduling.worker_limit);
+        bucket.1.push(task_index);
     }
     if classes.is_empty() {
         classes.push(ScanDeviceClass::Unknown);
-        device_limit = 1;
     }
     classes.sort_by_key(|class| class.as_str());
     let class_summary = classes
@@ -1096,15 +1139,37 @@ fn scan_worker_count(
         .map(ScanDeviceClass::as_str)
         .collect::<Vec<_>>()
         .join(",");
-    // A plan may span several roots or volumes. One worker pool uses the lowest
-    // participating device limit to avoid multiplying I/O on a physical device.
-    (
-        available_workers
-            .max(1)
-            .min(device_limit)
-            .min(plan.root_tasks.len().max(1)),
-        class_summary,
-    )
+    let groups = order
+        .into_iter()
+        .filter_map(|key| buckets.remove(&key))
+        .map(|(device_limit, task_indices)| {
+            let worker_count = available_workers
+                .max(1)
+                .min(device_limit.max(1))
+                .min(CLEANUP_SCAN_WORKER_LIMIT)
+                .min(task_indices.len().max(1));
+            ScanWorkerGroup {
+                task_indices,
+                worker_count,
+            }
+        })
+        .collect::<Vec<_>>();
+    (groups, class_summary)
+}
+
+#[cfg(test)]
+fn scan_worker_count(
+    plan: &ScanPlan,
+    volumes: &[VolumeInfo],
+    available_workers: usize,
+) -> (usize, String) {
+    let (groups, class_summary) = scan_worker_groups(plan, volumes, available_workers);
+    let worker_count = groups
+        .iter()
+        .map(|group| group.worker_count)
+        .sum::<usize>()
+        .min(plan.root_tasks.len().max(1));
+    (worker_count.max(1), class_summary)
 }
 
 struct ScanPlanMeasurements {

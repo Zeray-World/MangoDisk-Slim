@@ -48,7 +48,7 @@ pub(super) struct RuleExecutionContext<'a> {
     pub(super) dry_run: bool,
 }
 
-const PROCESS_RECHECK_INTERVAL: Duration = Duration::from_secs(1);
+const PROCESS_RECHECK_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Keeps a process-gated rule fail-closed while a potentially long deletion is
 /// running. The initial snapshot is captured by the service immediately before

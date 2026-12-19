@@ -31,6 +31,7 @@ mod execution;
 mod measurement;
 mod planning;
 mod project_discovery;
+mod protected_application;
 mod root_discovery;
 mod scan_result;
 pub(super) use execution::execute_selected_with_progress;

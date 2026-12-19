@@ -7,7 +7,7 @@ use crate::{
 
 type EntryFilter<'a> = dyn Fn(&Path, &fs::Metadata) -> bool + 'a;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct MeasureResult {
     pub(crate) bytes: u64,
     pub(crate) file_count: u64,

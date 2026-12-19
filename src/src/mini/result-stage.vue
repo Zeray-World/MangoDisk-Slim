@@ -93,8 +93,10 @@ function isCustomRule(rule: PresentedScanRuleResult): boolean {
   return rule.ruleId.startsWith('custom.');
 }
 
+const adminRequiredSet = computed(() => new Set(props.adminRequired));
+
 function lockedByAdmin(rule: PresentedScanRuleResult): boolean {
-  return !props.elevated && props.adminRequired.includes(rule.ruleId);
+  return !props.elevated && adminRequiredSet.value.has(rule.ruleId);
 }
 
 const selectableListed = computed(() =>

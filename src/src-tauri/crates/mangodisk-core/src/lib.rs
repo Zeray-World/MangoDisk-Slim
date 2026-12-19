@@ -1,16 +1,20 @@
+#[cfg(feature = "ai")]
 pub mod ai;
 mod applications;
 mod cleanup;
 mod filesystem;
 mod history;
+#[cfg(feature = "ai")]
 pub mod http_client;
 mod privacy;
 mod reporting;
 mod shared;
+#[cfg(feature = "ai")]
 mod startup;
 mod storage;
 mod system_capabilities;
 pub(crate) mod system_inventory;
+#[cfg(feature = "ai")]
 mod system_maintenance;
 pub mod system_resources;
 mod system_settings;
@@ -102,6 +106,7 @@ pub use shared::{
     CoreErrorCode, CoreErrorReason, CoreResult, OperationCancellationToken, ProgressSink,
     TraversalProgress, TraversalStage,
 };
+#[cfg(feature = "ai")]
 pub use startup::{
     StartupAggregateConfiguredState, StartupAggregateControlState, StartupArtifact, StartupCatalog,
     StartupCatalogSummary, StartupChangeFailureReason, StartupChangeItemResult,
@@ -127,6 +132,7 @@ pub use storage::duplicates::{
 pub use storage::large_files::{
     LargeFileEntry, LargeFileScanMode, LargeFileService, LargeFilesResult,
 };
+#[cfg(feature = "ai")]
 pub use system_maintenance::{
     SystemMaintenanceCatalog, SystemMaintenanceCatalogSummary, SystemMaintenanceCategory,
     SystemMaintenanceExecutionItemResult, SystemMaintenanceExecutionRequest,

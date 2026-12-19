@@ -248,10 +248,12 @@ pub async fn save_custom_rules(
         json.push('\n');
         let temporary = path.with_extension("json.tmp");
         fs::write(&temporary, json).map_err(|error| format!("写入自定义清理项失败：{error}"))?;
-        if path.exists() {
-            fs::remove_file(&path).map_err(|error| format!("替换旧配置失败：{error}"))?;
+        // `fs::rename` replaces the destination atomically on both Windows and
+        // Unix, so a crash can never leave the user with neither old nor new config.
+        if let Err(error) = fs::rename(&temporary, &path) {
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("保存自定义清理项失败：{error}"));
         }
-        fs::rename(&temporary, &path).map_err(|error| format!("保存自定义清理项失败：{error}"))?;
         log::info!(
             "custom_rules_saved rules={} disabled_builtin={}",
             document.rules.len(),
@@ -265,7 +267,13 @@ pub async fn save_custom_rules(
 /// Checks one folder before it is added to a rule and explains rejections in
 /// Chinese. Core remains the authority; this only mirrors its decision early.
 #[tauri::command]
-pub fn validate_custom_root(path: String) -> Result<(), String> {
+pub async fn validate_custom_root(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || validate_custom_root_blocking(path))
+        .await
+        .map_err(|error| format!("校验路径失败：{error}"))?
+}
+
+fn validate_custom_root_blocking(path: String) -> Result<(), String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Err("请填写路径".to_string());
@@ -307,7 +315,13 @@ fn translate_root_error(message: String) -> String {
 /// Reads a user-selected icon so the WebView can preview it without gaining
 /// filesystem access of its own.
 #[tauri::command]
-pub fn read_icon_data_url(path: String) -> Result<String, String> {
+pub async fn read_icon_data_url(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || read_icon_data_url_blocking(path))
+        .await
+        .map_err(|error| format!("读取图标失败：{error}"))?
+}
+
+fn read_icon_data_url_blocking(path: String) -> Result<String, String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Err("没有选择图标文件".to_string());

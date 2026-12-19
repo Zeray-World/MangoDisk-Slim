@@ -777,6 +777,64 @@ impl Drop for DeniedDirectoryReads {
     }
 }
 
+#[test]
+fn deepseek_harness_unpacked_runtime_is_excluded_from_node_artifacts() {
+    let fixture = Fixture::new("dsh-protection");
+    let install = fixture.0.join("DSH_Desktop");
+    let resources = install.join("resources");
+    let app = resources.join("app");
+    let runtime = app.join("dsh");
+    let backup = resources.join("app.dshpurge-prev");
+    let normal = fixture.0.join("normal-project");
+    for (project, package, dependency) in [
+        (
+            &app,
+            r#"{"name":"@deepseek-ai/dsh-desktop","dshDesktopAppId":"com.deepseek.dsh"}"#,
+            "app-dependency",
+        ),
+        (
+            &runtime,
+            r#"{"name":"@deepseek-ai/dsh-desktop-runtime"}"#,
+            "runtime-dependency",
+        ),
+        (&backup, r#"{"name":"app-copy"}"#, "backup-dependency"),
+        (&normal, r#"{"name":"demo"}"#, "normal-dependency"),
+    ] {
+        let dependency_directory = project.join("node_modules").join(dependency);
+        fs::create_dir_all(&dependency_directory).expect("dependency directory must be created");
+        fs::write(project.join("package.json"), package).expect("package.json must be written");
+        fs::write(dependency_directory.join("index.js"), b"module.exports = 1;")
+            .expect("dependency file must be written");
+    }
+    fs::write(resources.join("app.asar"), b"asar").expect("asar marker must be written");
+    let plan = build_plan(
+        &[display_path(&fixture.0)],
+        true,
+        current_platform_rules().expect("catalog must load"),
+        &|| false,
+        &CleanupExclusions::default(),
+    )
+    .expect("build the project plan");
+    let node = plan
+        .rules
+        .iter()
+        .find(|rule| rule.source.id == "project.node-build-artifacts")
+        .expect("Node.js rule remains in the plan");
+    assert_eq!(
+        node.candidates.len(),
+        1,
+        "only the ordinary Node.js project may be offered for cleanup"
+    );
+    assert!(node.candidates[0]
+        .project_root
+        .ends_with("normal-project"));
+    assert!(!node
+        .candidates
+        .iter()
+        .any(|candidate| candidate.path.starts_with(&install)));
+    assert!(app.join("node_modules").exists());
+}
+
 struct Fixture(PathBuf);
 
 impl Fixture {
