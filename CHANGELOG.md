@@ -1,5 +1,11 @@
 # 更新日志（CHANGELOG）
 
+## 2026-12-21 · 修复缺少 WebView2Loader.dll 无法启动
+
+- **问题**：MinGW（GNU）工具链下，`webview2-com-sys` 会动态链接 `WebView2Loader.dll`，导致 exe 单独拷到其他电脑上启动时弹出「找不到 WebView2Loader.dll，无法继续执行代码」——即使对方已安装 WebView2 运行时也会报错。
+- **修复**：新增 `src/src-tauri/webview2_loader_shim.c`，由 `build.rs` 在 Windows GNU 构建时把 `webview2-com-sys` 自带的 x64 `WebView2Loader.dll` 内嵌进 exe，并编译转发层强制链接到 `WebView2Loader.dll` 导入库之前；程序首次启动时把加载器释放到 `%LOCALAPPDATA%\app.mangodisk.desktop\webview2\` 再转发 5 个加载器导出函数。MSVC 构建不受影响，仍走官方静态链接。
+- **验证**：重新编译 `MangoDisk-精简版.exe`，导入表已不含 `WebView2Loader.dll`；实际启动窗口正常显示并创建 WebView2 进程。
+
 ## 2026-12-21 · 清理能力优化
 
 > 核心卖点：清理能力大优化——在从未运行过本应用的重度开发者电脑上，一次扫描预计可清理出 **数 GB 到十几 GB** 空间（视已安装应用与缓存积累而定）。
