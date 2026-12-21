@@ -211,7 +211,7 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
   },
   "app.electron-updater-cache": {
     "name": "Electron 应用更新缓存",
-    "description": "GoWhisper、WeFlow 与 GitMind 保留的已下载更新安装包",
+    "description": "GoWhisper、WeFlow、GitMind、Qoder、LM Studio 与 WorkBuddy 保留的已下载更新安装包",
     "impact": "不会删除应用或应用数据；移除的更新包可能需要重新下载，清理前需关闭对应应用。"
   },
   "app.lobsterai-update-cache": {

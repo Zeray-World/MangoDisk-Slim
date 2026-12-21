@@ -23,6 +23,7 @@
 
 ## What's new in this release
 
+- **清理能力优化（2026-12-21）** — Electron 更新缓存规则扩展至 **Qoder、Qoder CN、LM Studio 与 WorkBuddy AI**（并保留原有 GoWhisper / WeFlow / GitMind），仍复用同一条规则、不新增重复项。只清理已下载的更新安装包与失败尝试记录，不动应用本体与用户数据。对于从未运行过本应用的重度开发者电脑，一次扫描预计可清理 **数 GB 至十几 GB** 空间（视已安装应用与缓存积累而定）。
 - **大更新（2026-12-19）** — see [CHANGELOG.md](CHANGELOG.md) for the full list:
   - **DeepSeek Harness (DSH) protection** — fixed the false positive where `project.node-build-artifacts` treated `DSH_Desktop\resources\app` as an ordinary Node project and deleted its bundled `node_modules`. DSH package identity, `.dsh` / `DSH_Desktop` paths, `app.dshpurge-*` backups and unpacked Electron `resources/app` directories are now protected before any artifact is planned or deleted.
   - **Five delete-file pages restored** — 大文件清理 (large files), 重复文件清理 (duplicates), 磁盘空间分析 (disk space analysis), 隐私清理 (privacy cleanup) and 应用卸载与残留清理 (app uninstall + leftovers) are back as compact pages from the idle screen; nothing unrelated (startup, system tuning, AI, tray, etc.) was added.

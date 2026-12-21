@@ -1,5 +1,22 @@
 # 更新日志（CHANGELOG）
 
+## 2026-12-21 · 清理能力优化
+
+> 核心卖点：清理能力大优化——在从未运行过本应用的重度开发者电脑上，一次扫描预计可清理出 **数 GB 到十几 GB** 空间（视已安装应用与缓存积累而定）。
+
+### 清理规则
+
+- **扩展 Electron 应用更新缓存规则（`app.electron-updater-cache`）**：在原有 GoWhisper、WeFlow、GitMind 基础上，纳入 Qoder、Qoder CN、LM Studio、WorkBuddy AI 四个应用的更新器暂存目录（`qoder-updater`、`qoder-cn-updater`、`lm-studio-updater`、`@genieworkbuddy-desktop-updater`），仍复用同一条规则，不新增重复项。
+  - 仅清理已下载的更新安装包与失败尝试记录；不涉及应用本体、模型与用户数据，属可重建（recoverable）项，清理前需关闭对应应用。
+  - 本机实测四个新增目录合计约 2.3 GB；配合现有 352 条规则，对重度开发者电脑预计可释放数 GB 至十几 GB。
+- 同步更新规则界面说明文案（`rule-text.ts`）与规则验证记录。
+
+### 验证
+
+- `pnpm test:rules` 3 项通过。
+- `cargo test -p mangodisk-core --lib declarative_schema` 15 项通过。
+- 已重新编译 `MangoDisk-精简版.exe`。
+
 ## 2026-12-19 · 大更新
 
 > 本次是一次大更新：修复了误删 DeepSeek Harness（DSH）构建产物的问题，把原版被精简掉的「删文件类」功能重新加回，并完成了一批体积、健壮性与清理性能优化。
