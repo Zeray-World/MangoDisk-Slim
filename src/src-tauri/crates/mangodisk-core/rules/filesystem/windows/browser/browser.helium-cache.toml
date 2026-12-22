@@ -1,10 +1,12 @@
 id = "browser.helium-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+recommended_selected = true
+impact = "rebuild"
 platform = "windows"
 category = "browser"
 risk = "safe"
-default_selected = true
+default_selected = false
 # The official Windows installer launches chrome.exe, not helium.exe.
 required_stopped_processes = ["chrome.exe"]
 

@@ -1,18 +1,16 @@
 id = "dev.nuget-cache"
 schema_version = 3
-rule_version = 3
+rule_version = 2
 platform = "windows"
 category = "development"
 risk = "recoverable"
+impact = "redownload"
 default_selected = false
-required_stopped_processes = ["dotnet", "nuget", "msbuild"]
+recommended_selected = false
+required_stopped_processes = []
 
 [[applicability]]
 kind = "anyRootExists"
-
-[[roots]]
-template = "${home}/.nuget/packages"
-verified_rebuildable = true
 
 [[roots]]
 template = "${local_app_data}/NuGet/v3-cache"
@@ -31,14 +29,11 @@ kind = "all"
 
 [execution]
 kind = "deleteWholeRoot"
-requires_app_close = true
+requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "NuGet documents the Windows global packages, HTTP cache, plugins cache, and scratch locations selected by this rule and provides nuget locals commands to list or clear them; NuGet.Config remains excluded"
-verified_at = "2026-08-03"
+evidence = "Only NuGet HTTP, plugin and scratch caches are selected. The global packages folder ~/.nuget/packages is excluded because restored packages may come from private feeds or local sources that cannot be downloaded again; restore re-downloads missing packages."
+verified_at = "2026-12-22"
 verified_platform = "windows"
-references = [
-  "https://learn.microsoft.com/en-us/nuget/consume-packages/managing-the-global-packages-and-cache-folders",
-  "https://learn.microsoft.com/en-us/nuget/reference/cli-reference/cli-ref-locals",
-]
+references = ["https://learn.microsoft.com/en-us/nuget/consume-packages/managing-the-global-packages-and-cache-folders"]

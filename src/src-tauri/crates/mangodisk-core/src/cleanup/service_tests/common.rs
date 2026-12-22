@@ -102,6 +102,9 @@ mod cleanup_matcher_tests {
             modified_time: crate::cleanup::CustomCleanupModifiedTime::Any,
             recursive: true,
             remove_empty_directories: false,
+            extensions: Vec::new(),
+            excluded_names: Vec::new(),
+            excluded_subdirectories: Vec::new(),
         }
     }
 
@@ -380,6 +383,9 @@ mod cleanup_matcher_tests {
             modified_time: crate::cleanup::CustomCleanupModifiedTime::Any,
             recursive: true,
             remove_empty_directories: false,
+            extensions: Vec::new(),
+            excluded_names: Vec::new(),
+            excluded_subdirectories: Vec::new(),
         };
         let rules = vec![parent_rule, child_rule];
         let scan = crate::cleanup::CleanupScanService::scan_with_custom_rules(
@@ -758,6 +764,9 @@ mod cleanup_matcher_tests {
                 modified_time: crate::cleanup::CustomCleanupModifiedTime::Any,
                 recursive: true,
                 remove_empty_directories: false,
+                extensions: Vec::new(),
+                excluded_names: Vec::new(),
+                excluded_subdirectories: Vec::new(),
             }])
             .expect("compile the custom cleanup fixture");
         let plan = compile_scan_plan(rules, &[true], &[])
@@ -826,6 +835,9 @@ mod cleanup_matcher_tests {
                 modified_time: crate::cleanup::CustomCleanupModifiedTime::Any,
                 recursive: true,
                 remove_empty_directories: false,
+                extensions: Vec::new(),
+                excluded_names: Vec::new(),
+                excluded_subdirectories: Vec::new(),
             }])
             .expect("compile the source-scoped custom rule");
         let plan = compile_scan_plan(rules, &[true], &[])

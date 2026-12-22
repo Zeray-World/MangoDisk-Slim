@@ -2,7 +2,8 @@
 # fixed disposable renderer leaves, image thumbnails, and diagnostics are used.
 id = "app.qqlive-rendering-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"
@@ -32,9 +33,6 @@ suffixes = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache",
 [[roots]]
 template = "${roaming_app_data}/Tencent/QQLive/image_vn"
 verified_rebuildable = true
-
-[[roots]]
-template = "${roaming_app_data}/Tencent/QQLive/Log"
 
 [matcher]
 kind = "all"

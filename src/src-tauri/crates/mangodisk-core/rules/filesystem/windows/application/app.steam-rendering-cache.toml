@@ -4,7 +4,8 @@
 # storage, and web session state remain outside the cleanup boundary.
 id = "app.steam-rendering-cache"
 schema_version = 3
-rule_version = 2
+rule_version = 3
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"

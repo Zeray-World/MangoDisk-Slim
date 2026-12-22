@@ -13,16 +13,17 @@ mod service;
 pub(crate) mod source_selection;
 mod volume_scope;
 
+pub(crate) use models::apply_cleaner_impact;
 pub use models::{
     CleanupActionKind, CleanupActionReason, CleanupActionResult, CleanupActionStatus,
     CleanupApplicationCloseIdentity, CleanupApplicationCloseRequest, CleanupApplicationIcon,
     CleanupAutomationProfile, CleanupCategory, CleanupExecutionProgress,
-    CleanupExecutionRuleResult, CleanupExecutionStage, CleanupGroup, CleanupPlan, CleanupRequest,
-    CleanupResult, CleanupScanEngineInfo, CleanupScanResult, CleanupSourceBlockReason,
-    CleanupSourceDetail, CleanupSourceSelection, CleanupSourceSelectionMode,
-    CustomCleanupModifiedTime, CustomCleanupRule, RiskLevel, ScanItemStatus, ScanRuleResult,
-    CLEANUP_AUTOMATION_PROFILE_SCHEMA_VERSION, CLEANUP_PLAN_SCHEMA_VERSION,
-    CUSTOM_CLEANUP_RULE_SCHEMA_VERSION,
+    CleanupExecutionRuleResult, CleanupExecutionStage, CleanupGroup, CleanupImpact, CleanupPlan,
+    CleanupRequest, CleanupResult, CleanupScanEngineInfo, CleanupScanResult,
+    CleanupSourceBlockReason, CleanupSourceDetail, CleanupSourceSelection,
+    CleanupSourceSelectionMode, CustomCleanupModifiedTime, CustomCleanupRule, RiskLevel,
+    ScanItemStatus, ScanRuleResult, CLEANUP_AUTOMATION_PROFILE_SCHEMA_VERSION,
+    CLEANUP_PLAN_SCHEMA_VERSION, CUSTOM_CLEANUP_RULE_SCHEMA_VERSION,
 };
 /// Validates one user-chosen custom cleanup root and returns its canonical path.
 /// The slim shell calls this while the user edits a rule so a rejected folder is

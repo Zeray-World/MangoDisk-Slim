@@ -4,7 +4,8 @@
 # outside every cleanup boundary.
 id = "app.game-launcher-cache"
 schema_version = 3
-rule_version = 3
+rule_version = 4
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"
@@ -27,13 +28,6 @@ template = "${local_app_data}/EpicGamesLauncher/Saved/webcache_4147"
 
 [[roots]]
 template = "${local_app_data}/EpicGamesLauncher/Saved/webcache_4430"
-
-[[roots]]
-template = "${local_app_data}/EpicGamesLauncher/Saved/Logs"
-
-[[roots]]
-template = "${local_app_data}/EpicGamesLauncher/Saved/Crashes"
-verified_rebuildable = true
 
 [[roots]]
 template = "${local_app_data}/Ubisoft Game Launcher/cache"

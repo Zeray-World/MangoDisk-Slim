@@ -144,6 +144,223 @@ mod tests {
     }
 
     #[test]
+    fn catalog_never_selects_non_unnoticeable_rules_by_default() {
+        let rules = registry().expect("the current platform catalog must compile");
+        for rule in &rules {
+            if rule.default_selected {
+                assert_eq!(
+                    rule.impact,
+                    crate::cleanup::CleanupImpact::Unnoticeable,
+                    "{} defaults to selection without being unnoticeable",
+                    rule.id
+                );
+            }
+            assert_eq!(rule.cleanup_tier(), rule.impact.tier());
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_catalog_restores_legacy_rules_and_classifies_them_into_tiers() {
+        let rules = registry().expect("the Windows catalog must compile");
+
+        let legacy: Vec<_> = rules.iter().filter(|rule| rule.id.starts_with("cc.")).collect();
+        assert_eq!(
+            legacy.len(),
+            253,
+            "all legacy cc.* rules must be restored into the catalog"
+        );
+        assert!(rules.iter().any(|rule| rule.id == "dev.copilot-cli-cache"));
+        assert!(rules.iter().any(|rule| rule.id == "app.obs-diagnostic-cache"));
+
+        // Every shared invariant still holds after restoring the legacy rules.
+        for rule in &rules {
+            if rule.default_selected {
+                assert_eq!(
+                    rule.impact,
+                    crate::cleanup::CleanupImpact::Unnoticeable,
+                    "{} defaults to selection without being unnoticeable",
+                    rule.id
+                );
+            }
+            assert_eq!(rule.cleanup_tier(), rule.impact.tier());
+            for root in &rule.roots {
+                if let Some(system_root) =
+                    std::env::var_os("SystemRoot").map(std::path::PathBuf::from)
+                {
+                    assert!(
+                        !current_root_is_within(root, &system_root),
+                        "{} exposes a protected Windows root to scanning",
+                        rule.id
+                    );
+                }
+                if let Some(program_files) =
+                    std::env::var_os("ProgramFiles").map(std::path::PathBuf::from)
+                {
+                    assert!(
+                        !current_root_is_within(root, &program_files),
+                        "{} exposes a Program Files root to scanning",
+                        rule.id
+                    );
+                }
+            }
+        }
+
+        let rule = |id: &str| {
+            rules
+                .iter()
+                .find(|rule| rule.id == id)
+                .unwrap_or_else(|| panic!("missing rule {id}"))
+        };
+
+        // Rules whose every root is system-protected stay in the catalog for
+        // review but have no effective roots: they never scan or count bytes.
+        let system_only = rule("cc.java-3");
+        assert!(system_only.roots.is_empty());
+        assert_eq!(system_only.impact, crate::cleanup::CleanupImpact::Permanent);
+
+        // Tier 1: historical diagnostic logs keep their file gate and gain a
+        // 30-day retention gate; they participate in default selection.
+        let logs = rule("cc.acronis-true-image");
+        assert_eq!(logs.impact, crate::cleanup::CleanupImpact::Unnoticeable);
+        assert!(logs.default_selected);
+        assert!(matches!(
+            &logs.matcher,
+            MatcherSpec::AllOf(items)
+                if items.iter().any(|item| matches!(item, MatcherSpec::OlderThanDays(days) if *days >= 30))
+                    && items.iter().any(|item| matches!(item, MatcherSpec::NameGlob(_)))
+        ));
+
+        // Tier 2: explicit cache directories stay rebuildable without an age gate.
+        let cache = rule("cc.acrobat-distiller-10-2");
+        assert_eq!(cache.impact, crate::cleanup::CleanupImpact::Rebuild);
+        assert!(!cache.default_selected);
+        assert!(cache.recommended_selected);
+
+        // Tier 3: broad temporary/download targets require explicit confirmation
+        // and are limited to files older than 30 days.
+        let temp = rule("cc.shareaza");
+        assert_eq!(temp.impact, crate::cleanup::CleanupImpact::Permanent);
+        assert!(!temp.default_selected);
+        assert!(!temp.recommended_selected);
+        assert!(matches!(
+            &temp.matcher,
+            MatcherSpec::AllOf(items)
+                if items.iter().any(|item| matches!(item, MatcherSpec::OlderThanDays(days) if *days >= 30))
+        ));
+        for id in ["cc.pdfcreator-4", "cc.daemon-tools-2", "cc.nitro-pro-9-1"] {
+            assert_eq!(
+                rule(id).impact,
+                crate::cleanup::CleanupImpact::Permanent,
+                "{id} must stay in the deep-confirmation tier"
+            );
+            assert!(!rule(id).default_selected, "{id}");
+        }
+        assert_eq!(
+            rule("dev.copilot-cli-cache").impact,
+            crate::cleanup::CleanupImpact::Permanent
+        );
+        assert_eq!(
+            rule("app.obs-diagnostic-cache").impact,
+            crate::cleanup::CleanupImpact::Permanent
+        );
+        assert!(!rule("dev.copilot-cli-cache").default_selected);
+    }
+
+    #[cfg(windows)]
+    fn current_root_is_within(root: &std::path::Path, protected: &std::path::Path) -> bool {
+        use mangodisk_platform::{current_platform, Platform};
+        current_platform().path_is_same_or_child(root, protected)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_high_risk_rules_carry_the_reviewed_boundaries() {
+        let rules = registry().expect("the Windows catalog must compile");
+        let rule = |id: &str| {
+            rules
+                .iter()
+                .find(|rule| rule.id == id)
+                .unwrap_or_else(|| panic!("missing rule {id}"))
+        };
+
+        let crash = rule("system.crash-dumps");
+        assert!(!crash.default_selected);
+        assert_eq!(crash.impact, crate::cleanup::CleanupImpact::Permanent);
+        assert!(matches!(
+            &crash.matcher,
+            MatcherSpec::AllOf(items)
+                if items.iter().any(|item| matches!(item, MatcherSpec::FileOnly))
+                    && items.iter().any(|item| matches!(item, MatcherSpec::ExtensionIn(values) if values == &vec!["dmp".to_string()]))
+                    && items.iter().any(|item| matches!(item, MatcherSpec::OlderThanDays(days) if *days >= 30))
+        ));
+
+        let temp = rule("system.user-temp");
+        assert!(temp.temp_root_policy);
+        assert_eq!(temp.impact, crate::cleanup::CleanupImpact::Unnoticeable);
+        assert!(matches!(
+            &temp.matcher,
+            MatcherSpec::AllOf(items)
+                if items.iter().any(|item| matches!(item, MatcherSpec::OlderThanDays(days) if *days >= 7))
+                    && items.iter().any(|item| matches!(item, MatcherSpec::FileOnly))
+                    && items.iter().any(|item| matches!(item, MatcherSpec::ExtensionIn(_)))
+        ));
+
+        let wer = rule("system.error-reports");
+        assert_eq!(wer.impact, crate::cleanup::CleanupImpact::Unnoticeable);
+        assert!(wer
+            .roots
+            .iter()
+            .all(|root| !root.to_string_lossy().contains("ReportQueue")));
+
+        for id in ["system.directx-shader-cache", "system.thumbnail-cache"] {
+            let rule = rule(id);
+            assert!(!rule.default_selected, "{id} must be opt-in");
+            assert_eq!(rule.impact, crate::cleanup::CleanupImpact::Rebuild);
+        }
+
+        let package_manager = rule("dev.package-manager-cache");
+        assert!(
+            package_manager
+                .roots
+                .iter()
+                .all(|root| !root.to_string_lossy().to_ascii_lowercase().ends_with("deno")),
+            "Deno profile data must never be a cleanup root"
+        );
+        assert!(package_manager
+            .roots
+            .iter()
+            .any(|root| root.to_string_lossy().to_ascii_lowercase().ends_with("composer")));
+
+        for id in [
+            "app.winget-diagnostic-logs",
+            "app.powertoys-diagnostic-logs",
+            "dev.vscode-diagnostic-logs",
+            "app.wechat-diagnostic-logs",
+            "app.wps-diagnostic-logs",
+        ] {
+            let rule = rule(id);
+            assert_eq!(rule.impact, crate::cleanup::CleanupImpact::Unnoticeable, "{id}");
+            assert!(rule.default_selected, "{id}");
+            assert!(matches!(
+                &rule.matcher,
+                MatcherSpec::AllOf(items)
+                    if items.iter().any(|item| matches!(item, MatcherSpec::OlderThanDays(days) if *days >= 30))
+            ));
+        }
+
+        let editor = rule("dev.editor-cache");
+        assert_eq!(editor.impact, crate::cleanup::CleanupImpact::Rebuild);
+        assert!(
+            editor
+                .roots
+                .iter()
+                .all(|root| !root.to_string_lossy().to_ascii_lowercase().ends_with("logs")),
+            "editor logs are owned by the dedicated diagnostic-log rules"
+        );
+    }
+
+    #[test]
     fn custom_only_scope_excludes_the_standard_catalog() {
         let rules = compile_scoped_rules(&[], false).expect("custom-only scope must compile");
 

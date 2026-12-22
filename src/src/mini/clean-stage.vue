@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
-import type { CleanupExecutionProgress, PresentedCleanupResult } from '@/lib/models/cleanup/cleanup';
+import type { CleanupExecutionProgress, CleanupImpact, PresentedCleanupResult } from '@/lib/models/cleanup/cleanup';
 import type { PresentedCleanupActionResult } from '@/lib/models/cleanup/cleanup-action';
 import { formatBytes, formatCount } from '@/mini/presentation';
 
@@ -15,7 +15,28 @@ const props = defineProps<{
   expectedBytes: number;
   /** Rule id -> display name, used to explain a slow step by name. */
   ruleNames: Record<string, string>;
+  /** Rule id -> impact facts captured when cleaning started. */
+  ruleImpacts: Record<string, { impact: CleanupImpact; tier: number; requiresAppClose: boolean }>;
 }>();
+
+/** Result page groups by actual consequence instead of a generic "cleaned". */
+const IMPACT_RESULT_ORDER: Array<{ impact: CleanupImpact; label: string }> = [
+  { impact: 'unnoticeable', label: '无感清理' },
+  { impact: 'rebuild', label: '需要重建' },
+  { impact: 'redownload', label: '需要重新下载' },
+  { impact: 'offline', label: '可能影响离线使用' },
+  { impact: 'permanent', label: '永久删除' },
+];
+
+const impactSummary = computed(() => {
+  const entries = Object.values(props.ruleImpacts);
+  const rows = IMPACT_RESULT_ORDER.map(item => ({
+    ...item,
+    count: entries.filter(entry => entry.impact === item.impact).length,
+  })).filter(row => row.count > 0);
+  const closedApps = entries.filter(entry => entry.requiresAppClose).length;
+  return { rows, closedApps };
+});
 
 /**
  * Steps that run as one native call and cannot report progress or be
@@ -217,6 +238,19 @@ const estimateNote =
       <span>实际释放 {{ formatBytes(released) }}</span>
       <span v-if="failed > 0">跳过 {{ formatCount(failed) }} 项</span>
     </div>
+    <div v-if="phase === 'done' && (impactSummary.rows.length || impactSummary.closedApps)" class="impact-summary">
+      <span
+        v-for="row in impactSummary.rows"
+        :key="row.impact"
+        class="impact-tag"
+        :class="row.impact"
+      >
+        {{ row.label }} {{ formatCount(row.count) }} 项
+      </span>
+      <span v-if="impactSummary.closedApps" class="impact-tag close">
+        需关闭应用 {{ formatCount(impactSummary.closedApps) }} 项
+      </span>
+    </div>
     <p v-if="phase === 'done'" class="estimate-note">{{ estimateNote }}</p>
 
     <div v-if="phase === 'done' && failed > 0" class="failures">
@@ -344,6 +378,36 @@ const estimateNote =
   color: var(--text-soft);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
+}
+
+.impact-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+}
+
+.impact-tag {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 10.5px;
+}
+
+.impact-tag.permanent {
+  background: rgb(200 40 40 / 12%);
+  border-color: transparent;
+  color: #b42318;
+  font-weight: 600;
+}
+
+.impact-tag.offline,
+.impact-tag.redownload {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent-strong);
 }
 
 .estimate-note {

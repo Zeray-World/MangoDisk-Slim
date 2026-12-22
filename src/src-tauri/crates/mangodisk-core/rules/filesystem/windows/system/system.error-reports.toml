@@ -1,9 +1,14 @@
+# Windows Error Reporting stores per-user archived reports below
+# LocalAppData\Microsoft\Windows\WER. ReportQueue is deliberately excluded:
+# queued reports are still waiting for submission. Only reports older than
+# 30 days are matched so recent diagnostics remain available.
 id = "system.error-reports"
 schema_version = 3
-rule_version = 2
+rule_version = 3
 platform = "windows"
 category = "system"
 risk = "safe"
+impact = "unnoticeable"
 default_selected = true
 required_stopped_processes = []
 
@@ -14,14 +19,14 @@ kind = "anyRootExists"
 template = "${local_app_data}/Microsoft/Windows/WER/ReportArchive"
 
 [[roots]]
-template = "${local_app_data}/Microsoft/Windows/WER/ReportQueue"
-
-[[roots]]
 template = "${local_app_data}/Microsoft/Windows/WER/Temp"
 
 [matcher]
-kind = "olderThan"
-days = 7
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "olderThan", days = 30 },
+]
 
 [execution]
 kind = "deleteMatchingContents"
@@ -29,7 +34,7 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "Windows Error Reporting defines separate user and machine report stores; this rule targets only current-user ReportArchive, ReportQueue, and Temp files older than seven days and excludes machine-wide stores"
-verified_at = "2026-09-28"
+evidence = "Microsoft separates WER archives, queues and temp stores. Only the current user's ReportArchive and Temp files older than 30 days are matched; ReportQueue and machine-wide stores are preserved. Deleted reports can no longer be used for diagnosis."
+verified_at = "2026-12-22"
 verified_platform = "windows"
 references = ["https://learn.microsoft.com/en-us/windows/win32/api/werapi/ne-werapi-report_store_types"]

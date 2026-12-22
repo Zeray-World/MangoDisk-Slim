@@ -20,6 +20,9 @@ export interface CustomCleanupRule {
   modifiedTime: CustomCleanupModifiedTime;
   recursive: boolean;
   removeEmptyDirectories: boolean;
+  extensions: string[];
+  excludedNames: string[];
+  excludedSubdirectories: string[];
 }
 
 export interface CustomCleanupPreferences {

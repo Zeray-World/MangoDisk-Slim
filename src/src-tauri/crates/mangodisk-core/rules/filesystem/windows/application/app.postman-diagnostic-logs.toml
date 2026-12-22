@@ -1,0 +1,36 @@
+id = "app.postman-diagnostic-logs"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "application"
+risk = "safe"
+impact = "unnoticeable"
+default_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${roaming_app_data}/Postman/logs"
+
+[matcher]
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "extensionIn", values = ["log"] },
+  { kind = "olderThan", days = 30 },
+  { kind = "maxDepth", depth = 2 },
+]
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "Postman writes Electron diagnostics to Roaming/Postman/logs. Only .log files older than 30 days are matched; collections, environments, history, cookies and workspace data remain untouched."
+verified_at = "2026-12-22"
+verified_platform = "windows"
+references = [  "https://learning.postman.com/docs/getting-started/installation-and-updates/"
+]

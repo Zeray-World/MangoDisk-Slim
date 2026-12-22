@@ -1,0 +1,36 @@
+id = "app.zoom-diagnostic-logs"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "application"
+risk = "safe"
+impact = "unnoticeable"
+default_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${roaming_app_data}/Zoom/logs"
+
+[matcher]
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "extensionIn", values = ["log"] },
+  { kind = "olderThan", days = 30 },
+  { kind = "maxDepth", depth = 3 },
+]
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "Zoom writes rolling diagnostic logs to Roaming/Zoom/logs. Only .log files older than 30 days are matched; recordings, accounts, meeting history and settings are stored elsewhere and are not touched."
+verified_at = "2026-12-22"
+verified_platform = "windows"
+references = [  "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0061222"
+]

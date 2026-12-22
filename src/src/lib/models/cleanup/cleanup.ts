@@ -84,6 +84,10 @@ export const CLEANUP_RULE_IDS = {
 export type CleanupOperationId = (typeof CLEANUP_OPERATION_IDS)[keyof typeof CLEANUP_OPERATION_IDS];
 export type CleanupExecutionStage = 'validating' | 'cleaning' | 'finalizing';
 export type RiskLevel = 'safe' | 'recoverable';
+/** User-visible consequence of a cleanup rule; tiers are derived from it in Core. */
+export type CleanupImpact = 'unnoticeable' | 'rebuild' | 'redownload' | 'offline' | 'permanent';
+/** 1 = 无感清理, 2 = 常规清理, 3 = 深度清理 */
+export type CleanupTier = 1 | 2 | 3;
 export type CleanupCategory =
   | 'custom'
   | 'system'
@@ -120,6 +124,10 @@ export interface ScanRuleResult {
   category: CleanupCategory;
   group: CleanupResultGroup;
   risk: RiskLevel;
+  /** Concrete consequence judged by the Rust backend. */
+  impact: CleanupImpact;
+  /** Cleanup tier derived from `impact` by the backend. */
+  tier: CleanupTier;
   defaultSelected: boolean;
   recommendedSelected: boolean;
   bytes: number;
@@ -153,7 +161,8 @@ export interface CleanupRulePresentation {
   name: string;
   categoryLabel: string;
   description: string;
-  impact: string;
+  /** Human-readable impact sentence from the rule text catalog. */
+  impactText: string;
 }
 
 export type PresentedScanRuleResult = ScanRuleResult & CleanupRulePresentation;

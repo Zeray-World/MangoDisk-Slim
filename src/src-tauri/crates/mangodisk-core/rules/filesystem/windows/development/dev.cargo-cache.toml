@@ -1,10 +1,12 @@
 id = "dev.cargo-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
 platform = "windows"
 category = "development"
 risk = "recoverable"
+impact = "redownload"
 default_selected = false
+recommended_selected = false
 required_stopped_processes = []
 
 [[applicability]]
@@ -22,10 +24,6 @@ template = "${home}/.cargo/registry/src"
 verified_rebuildable = true
 
 [[roots]]
-template = "${home}/.cargo/git"
-verified_rebuildable = true
-
-[[roots]]
 template = "${home}/.rustup/downloads"
 verified_rebuildable = true
 
@@ -38,8 +36,8 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "Cargo documents registry/cache, registry/src, and git as downloaded dependency caches and states cached sources can be restored; the rule also selects rustup's incomplete download area while preserving credentials and installed toolchains"
-verified_at = "2026-07-18"
+evidence = "Cargo documents registry caches and rustup's downloads area as re-downloadable. .cargo/git is excluded because it may hold private Git dependencies. Credentials and toolchains stay untouched; offline builds need the crates again."
+verified_at = "2026-12-22"
 verified_platform = "windows"
 references = [
   "https://doc.rust-lang.org/cargo/guide/cargo-home.html",

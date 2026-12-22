@@ -99,6 +99,8 @@ pub(super) fn scan_result(
         category: crate::cleanup::CleanupCategory::Project,
         group: crate::cleanup::CleanupGroup::Project,
         risk: RiskLevel::Recoverable,
+        impact: crate::cleanup::CleanupImpact::Rebuild,
+        tier: 2,
         default_selected: false,
         recommended_selected: false,
         bytes,

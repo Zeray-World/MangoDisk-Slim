@@ -1,0 +1,37 @@
+id = "app.wechat-diagnostic-logs"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "application"
+risk = "safe"
+impact = "unnoticeable"
+default_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${roaming_app_data}/Tencent"
+kind = "childDirectories"
+child_names = ["xwechat", "WeChat"]
+suffixes = ["log"]
+
+[matcher]
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "extensionIn", values = ["log", "xlog"] },
+  { kind = "olderThan", days = 30 },
+  { kind = "maxDepth", depth = 2 },
+]
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "WeChat and Weixin keep rolling diagnostic log folders beside account and message databases. Only .log/.xlog files older than 30 days inside those log folders are matched; chat history, received files, images, databases and settings remain untouched."
+verified_at = "2026-12-22"
+verified_platform = "windows"

@@ -1,11 +1,13 @@
 id = "dev.gradle-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
 platform = "windows"
 category = "development"
 risk = "recoverable"
+impact = "redownload"
 default_selected = false
-required_stopped_processes = ["gradle.exe", "java.exe"]
+recommended_selected = false
+required_stopped_processes = ["java.exe", "gradle.exe", "gradlew.bat"]
 
 [[applicability]]
 kind = "anyOf"
@@ -16,6 +18,7 @@ items = [
 
 [[roots]]
 template = "${home}/.gradle/caches"
+verified_rebuildable = true
 
 [[roots]]
 template = "${home}/.gradle/daemon"
@@ -38,7 +41,7 @@ requires_app_close = true
 
 [verification]
 lifecycle = "verified"
-evidence = "Gradle documents caches, daemon state, worker state, and notifications under Gradle User Home and describes automatic cleanup of recreatable or redownloadable entries; init scripts and gradle.properties are excluded"
-verified_at = "2026-07-18"
+evidence = "Gradle keeps downloaded dependencies and transform results in .gradle/caches plus daemon and worker state. Project sources, build scripts, gradle.properties and wrapper distributions stay outside. Offline builds need these dependencies again."
+verified_at = "2026-12-22"
 verified_platform = "windows"
-references = ["https://docs.gradle.org/current/userguide/directory_layout.html"]
+references = ["https://docs.gradle.org/current/userguide/dependency_caching.html"]

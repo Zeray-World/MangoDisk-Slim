@@ -24,9 +24,11 @@ pub(crate) fn compile_rules(specs: Vec<RuleSpec>) -> Result<Vec<CompiledRule>, S
             platform: spec.platform,
             category: spec.category,
             risk: spec.risk,
+            impact: spec.impact,
             default_selected: spec.default_selected,
             recommended_selected: spec.recommended_selected,
             applicability: spec.applicability,
+            temp_root_policy: spec.temp_root_policy,
             roots: spec
                 .roots
                 .into_iter()
@@ -156,7 +158,7 @@ mod tests {
         VerificationMetadata,
     };
     use crate::cleanup::rules::ApplicabilityProbe;
-    use crate::cleanup::CleanupCategory;
+    use crate::cleanup::{CleanupCategory, CleanupImpact};
 
     fn spec(risk: RuleRiskLevel, lifecycle: RuleLifecycle, default_selected: bool) -> RuleSpec {
         RuleSpec {
@@ -166,9 +168,11 @@ mod tests {
             platform: current_platform(),
             category: CleanupCategory::System,
             risk,
+            impact: CleanupImpact::Rebuild,
             default_selected,
             recommended_selected: default_selected,
             applicability: vec![ApplicabilityProbe::AnyRootExists],
+            temp_root_policy: false,
             roots: vec![RootSpec {
                 resolved_path: std::env::temp_dir().join("mangodisk-rule-fixture"),
             }],

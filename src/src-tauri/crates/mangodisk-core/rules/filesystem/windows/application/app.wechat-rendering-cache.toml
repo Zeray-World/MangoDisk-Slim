@@ -3,7 +3,8 @@
 # neighboring roots, so dynamic discovery appends fixed cache suffixes only.
 id = "app.wechat-rendering-cache"
 schema_version = 3
-rule_version = 2
+rule_version = 3
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"

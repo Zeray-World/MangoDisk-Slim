@@ -2,11 +2,13 @@
 # caches are selected; Arc profiles, spaces, sessions, and account data remain.
 id = "browser.arc-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+recommended_selected = true
+impact = "rebuild"
 platform = "windows"
 category = "browser"
 risk = "safe"
-default_selected = true
+default_selected = false
 required_stopped_processes = ["Arc.exe"]
 
 [[applicability]]

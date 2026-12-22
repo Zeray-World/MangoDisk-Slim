@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::cleanup::CleanupCategory;
+use crate::cleanup::{CleanupCategory, CleanupImpact};
 
 /// Schema version for declarative rule sources.
 ///
@@ -152,9 +152,14 @@ pub(crate) struct RuleSpec {
     pub platform: PlatformConstraint,
     pub category: CleanupCategory,
     pub risk: RuleRiskLevel,
+    /// Concrete cleanup consequence and derived tier, resolved by Core.
+    pub impact: CleanupImpact,
     pub default_selected: bool,
     pub recommended_selected: bool,
     pub applicability: Vec<ApplicabilityProbe>,
+    /// True when any declared root was resolved from `${temp}`. Execution and
+    /// scanning re-run the strict temporary-directory policy for such roots.
+    pub temp_root_policy: bool,
     pub roots: Vec<RootSpec>,
     /// Optional dynamic roots that could not be enumerated during this operation.
     pub discovery_read_failures: mangodisk_platform::FileReadFailures,
@@ -172,9 +177,12 @@ pub(crate) struct CompiledRule {
     pub platform: PlatformConstraint,
     pub category: CleanupCategory,
     pub risk: RuleRiskLevel,
+    pub impact: CleanupImpact,
     pub default_selected: bool,
     pub recommended_selected: bool,
     pub applicability: Vec<ApplicabilityProbe>,
+    /// See `RuleSpec::temp_root_policy`.
+    pub temp_root_policy: bool,
     pub roots: Vec<PathBuf>,
     pub discovery_read_failures: mangodisk_platform::FileReadFailures,
     pub matcher: MatcherSpec,
@@ -191,6 +199,11 @@ impl CompiledRule {
 
     pub(crate) fn deletes_whole_root(&self) -> bool {
         matches!(self.execution, ExecutionSpec::DeleteWholeRoot { .. })
+    }
+
+    /// Tier shared by the scan UI and automation profiles.
+    pub(crate) fn cleanup_tier(&self) -> u8 {
+        self.impact.tier()
     }
 
     #[cfg(test)]
@@ -221,9 +234,11 @@ impl CompiledRule {
             platform,
             category,
             risk: RuleRiskLevel::Safe,
+            impact: CleanupImpact::Rebuild,
             default_selected: true,
             recommended_selected: true,
             applicability: vec![ApplicabilityProbe::AnyRootExists],
+            temp_root_policy: false,
             roots: vec![root],
             discovery_read_failures: Default::default(),
             matcher,

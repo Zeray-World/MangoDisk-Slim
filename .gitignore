@@ -22,3 +22,5 @@ Thumbs.db
 
 # CI 配置需要 workflow 权限，暂时排除
 .github/workflows/
+# 本地交付备份（旧 EXE / 原版规则快照，不随源码仓库提交）
+旧版本备份/

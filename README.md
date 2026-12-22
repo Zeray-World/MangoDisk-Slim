@@ -14,7 +14,7 @@
 > ## ⚠️ This is a derivative work, not an original project
 >
 > This project is based on **[harry0703/MangoDisk](https://github.com/harry0703/MangoDisk)** by harry0703, licensed GPL-3.0.
-> I removed most of the functionality and rebuilt the UI. The cleanup engine is the upstream Rust code with small reliability fixes; the rule library keeps every upstream Windows rule and adds 253 additional cleanup rules.
+> I removed most of the functionality and rebuilt the UI. The cleanup engine is the upstream Rust code with small reliability fixes. After the 2026-12-22 security refactor the Windows catalog ships **373 declarative rules** classified into three tiers: **75 unnoticeable** (default-selected, 30-day retention), **117 rebuild**, and **181 deep-clean** (explicit risk confirmation). The legacy 253 `cc.*` rules were retired in the first pass and then restored at the user's request with tier-specific safeguards (49 tier-1 logs with a 30-day gate, 50 tier-2 caches, 154 tier-3 deep items; 37 rules whose roots are system-protected remain documented but are filtered out before scanning). See `交付报告/` for the full audit.
 >
 > As required by GPL-3.0: the full source is provided here, the original author's attribution is preserved, and it is distributed under GPL-3.0 as well.
 > **Thanks to harry0703 for the excellent original work.**
@@ -23,6 +23,7 @@
 
 ## What's new in this release
 
+- **清理规则安全性重构 + 旧规则恢复分级（2026-12-22）** — 修复 Deno 本地数据误删、崩溃转储无期限全删、TEMP/TMP 环境变量异常、WER 队列被清空、开发工具私有构件风险；新增三级清理（无感 / 常规 / 深度）、执行前风险确认、全选保护、自定义规则过滤项，以及 24 条保留 30 天的历史诊断日志规则（WinGet、PowerToys、VS Code/Cursor/Windsurf/VSCodium、微信、企业微信、QQ、腾讯会议、WPS、Discord、Zoom、OBS、网易云音乐、Codex 桌面端、Epic 等）。随后按用户要求把第一轮停用的 253 条旧 `cc.*` 规则与 2 条旧规则加回并分级：最终 **373 条**（一级无感 75 / 二级常规 117 / 三级深度 181），恢复项分别追加 30 天保留期或归入需确认的三级，系统受保护根目录在扫描前过滤。详见 [CHANGELOG.md](CHANGELOG.md) 与 `交付报告/`。
 - **清理能力优化（2026-12-21）** — Electron 更新缓存规则扩展至 **Qoder、Qoder CN、LM Studio 与 WorkBuddy AI**（并保留原有 GoWhisper / WeFlow / GitMind），仍复用同一条规则、不新增重复项。只清理已下载的更新安装包与失败尝试记录，不动应用本体与用户数据。对于从未运行过本应用的重度开发者电脑，一次扫描预计可清理 **数 GB 至十几 GB** 空间（视已安装应用与缓存积累而定）。
 - **大更新（2026-12-19）** — see [CHANGELOG.md](CHANGELOG.md) for the full list:
   - **DeepSeek Harness (DSH) protection** — fixed the false positive where `project.node-build-artifacts` treated `DSH_Desktop\resources\app` as an ordinary Node project and deleted its bundled `node_modules`. DSH package identity, `.dsh` / `DSH_Desktop` paths, `app.dshpurge-*` backups and unpacked Electron `resources/app` directories are now protected before any artifact is planned or deleted.
@@ -44,13 +45,17 @@ A 420×420 window. One big orange button. That's it. Just scan, tick, clean — 
 
 Widens automatically after scanning: categories with sizes on the left, a checkable list on the right, expand a row for details.
 
+![Tiered cleanup list](4.png)
+
+Results are classified into three tiers — **一级 · 无感清理** / **二级 · 常规清理** / **三级 · 深度清理** — with a tier filter and quick actions (`仅选无感项`, `选择常规项`, `全选本页`, which never ticks permanent-deletion items). Every row carries an impact chip: 无感 / 需重建 / 需要重新下载 / 可能影响离线使用 / 永久删除, plus 需关闭应用 or 需管理员 when relevant.
+
+![Risk confirmation](5.png)
+
+Anything irreversible or costly (re-download, offline impact, permanent deletion) is summarized before execution: items are grouped by impact with their sizes, and **取消 / Esc deletes nothing**.
+
 ![Cleanup complete](2.png)
 
-Stays on the completion page with how much was freed and how many files were deleted; failures can be expanded for detail.
-
-![Close-app checklist](4.png)
-
-If selected rules are blocked by running programs, this checklist pops up: everything is ticked by default, so beginners can close the listed apps and clean in one click — or untick any app they still need and skip only its items.
+Stays on the completion page with how much was freed and how many files were deleted; the outcome is grouped by impact (无感清理 / 需要重建 / 需要重新下载 / 可能影响离线使用 / 永久删除 / 需关闭应用) and failures can be expanded for detail.
 
 ---
 
@@ -74,7 +79,7 @@ So this version:
 | Frontend bundle | several MB | ~450 KB |
 | Languages | 11 | Simplified Chinese only |
 | Cleanup engine | Rust | upstream Rust + reliability fixes |
-| Cleanup rules | 99 Windows rules | **352 Windows rules** (99 upstream + 253 added) |
+| Cleanup rules | 99 Windows rules | **373 Windows rules** (94 retained/refactored + 24 new + 255 legacy restored and tiered: 75 unnoticeable / 117 rebuild / 181 deep) |
 | Blocking-app handling | external flow | in-app checklist, per-app opt-out |
 | Tray / floating window / auto-update | yes | no |
 
@@ -182,7 +187,7 @@ MangoDisk-Slim/
 ├── 一键编译.bat             Rebuild script — double-click after editing code
 ├── 使用说明.md              Detailed Chinese usage notes and change log
 ├── 1.ico                   Reminder card icon (ship next to the exe)
-├── 1.png  2.png  3.png  4.png   Screenshots
+├── 1.png  2.png  3.png  4.png  5.png   Screenshots
 ├── LICENSE                 GPL-3.0
 ├── README.md               This file
 └── src/

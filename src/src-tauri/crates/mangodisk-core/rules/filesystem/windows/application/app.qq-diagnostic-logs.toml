@@ -1,0 +1,34 @@
+id = "app.qq-diagnostic-logs"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "application"
+risk = "safe"
+impact = "unnoticeable"
+default_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${roaming_app_data}/QQ/log"
+
+[matcher]
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "extensionIn", values = ["log", "xlog"] },
+  { kind = "olderThan", days = 30 },
+  { kind = "maxDepth", depth = 2 },
+]
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "QQ (NT) writes runtime diagnostics to Roaming/QQ/log, next to account and chat data stored elsewhere. Only .log/.xlog files older than 30 days are matched; message databases, received files and configuration are excluded."
+verified_at = "2026-12-22"
+verified_platform = "windows"

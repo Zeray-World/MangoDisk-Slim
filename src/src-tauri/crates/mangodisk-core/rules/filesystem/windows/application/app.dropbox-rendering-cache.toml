@@ -5,7 +5,8 @@
 # remain owned by the dedicated Dropbox cleaner.
 id = "app.dropbox-rendering-cache"
 schema_version = 3
-rule_version = 2
+rule_version = 3
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"

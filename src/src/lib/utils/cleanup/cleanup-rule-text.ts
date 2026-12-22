@@ -70,7 +70,7 @@ function presentRule(
     name: customRuleNames[rule.ruleId] ?? resolveMessage(`${keyPrefix}.name`) ?? resolvedFallbackName,
     categoryLabel,
     description: resolveMessage(`${keyPrefix}.description`) ?? '',
-    impact: resolveMessage(`${keyPrefix}.impact`) ?? '',
+    impactText: resolveMessage(`${keyPrefix}.impact`) ?? '',
   };
 }
 function presentRecord(

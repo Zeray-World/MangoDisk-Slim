@@ -2,6 +2,11 @@
 import { computed, ref } from 'vue';
 
 import type { PresentedCleanupScanResult, PresentedScanRuleResult } from '@/lib/models/cleanup/cleanup';
+import {
+  eligibleForSelectAll,
+  impactLabel as impactLabelOf,
+  rulesInTier,
+} from '@/mini/cleanup-impact';
 import { formatBytes, formatCount, GROUP_ORDER } from '@/mini/presentation';
 import { CLEANUP_GROUP_TITLES } from '@/mini/rule-text';
 
@@ -23,6 +28,14 @@ const emit = defineEmits<{
 
 const activeGroup = ref<string>('all');
 const expandedRuleId = ref<string | null>(null);
+type TierFilter = 'all' | '1' | '2' | '3';
+const tierFilter = ref<TierFilter>('all');
+const TIER_FILTERS: ReadonlyArray<{ id: TierFilter; label: string }> = [
+  { id: 'all', label: '全部等级' },
+  { id: '1', label: '一级 · 无感清理' },
+  { id: '2', label: '二级 · 常规清理' },
+  { id: '3', label: '三级 · 深度清理' },
+];
 
 const visibleRules = computed(() =>
   props.scan.rules
@@ -66,10 +79,13 @@ const groups = computed(() => {
     });
 });
 
-const listedRules = computed(() => {
-  if (activeGroup.value === 'all') return visibleRules.value;
-  return groups.value.find(group => group.id === activeGroup.value)?.rules ?? [];
-});
+const listedRules = computed(() =>
+  visibleRules.value.filter(rule => {
+    const groupMatches = activeGroup.value === 'all' || rule.group === activeGroup.value;
+    const tierMatches = tierFilter.value === 'all' || rule.tier === Number(tierFilter.value);
+    return groupMatches && tierMatches;
+  })
+);
 
 const selectableBytes = computed(() =>
   selectableNowRules.value.reduce((total, rule) => total + rule.bytes, 0)
@@ -82,15 +98,8 @@ const unavailableBytes = computed(() =>
 );
 const selectedRules = computed(() => visibleRules.value.filter(rule => props.selected.has(rule.ruleId)));
 const selectedBytes = computed(() => selectedRules.value.reduce((total, rule) => total + rule.bytes, 0));
-/** Windows empties the Recycle Bin for good; nothing there is rebuilt later. */
-const RECYCLE_BIN_RULE_ID = 'special.windows-recycle-bin';
-
-function isRecycleBin(rule: PresentedScanRuleResult): boolean {
-  return rule.ruleId === RECYCLE_BIN_RULE_ID;
-}
-
-function isCustomRule(rule: PresentedScanRuleResult): boolean {
-  return rule.ruleId.startsWith('custom.');
+function impactLabel(rule: PresentedScanRuleResult): string {
+  return impactLabelOf(rule.impact);
 }
 
 const adminRequiredSet = computed(() => new Set(props.adminRequired));
@@ -102,8 +111,14 @@ function lockedByAdmin(rule: PresentedScanRuleResult): boolean {
 const selectableListed = computed(() =>
   listedRules.value.filter(rule => rule.selectable && !lockedByAdmin(rule))
 );
+/**
+ * Plain "select all" never arms irreversible items. Recoverable items that
+ * need re-download or affect offline use trigger the risk confirmation before
+ * execution, while permanent deletion must be ticked one by one.
+ */
+const selectAllEligible = computed(() => eligibleForSelectAll(selectableListed.value));
 const allListedSelected = computed(
-  () => selectableListed.value.length > 0 && selectableListed.value.every(rule => props.selected.has(rule.ruleId))
+  () => selectAllEligible.value.length > 0 && selectAllEligible.value.every(rule => props.selected.has(rule.ruleId))
 );
 
 function toggleGroup(groupId: string) {
@@ -125,9 +140,14 @@ function toggleCheckbox(rule: PresentedScanRuleResult, event: Event) {
 function toggleSelectAll() {
   emit(
     'selectMany',
-    selectableListed.value.map(rule => rule.ruleId),
+    selectAllEligible.value.map(rule => rule.ruleId),
     !allListedSelected.value
   );
+}
+
+function selectTier(tier: 1 | 2) {
+  const ids = rulesInTier(selectableListed.value, tier).map(rule => rule.ruleId);
+  if (ids.length) emit('selectMany', ids, true);
 }
 
 const statusLabel = (rule: PresentedScanRuleResult): string | null => {
@@ -181,11 +201,24 @@ function groupLabel(groupId: string): string {
           </span>
         </div>
         <div class="summary-actions">
-          <button class="link" :disabled="busy" @click="toggleSelectAll()">
+          <button class="link" :disabled="busy" title="只勾选无感清理项" @click="selectTier(1)">仅选无感项</button>
+          <button class="link" :disabled="busy" title="勾选需要重建的常规清理项" @click="selectTier(2)">选择常规项</button>
+          <button class="link" :disabled="busy" title="不会自动勾选永久删除项" @click="toggleSelectAll()">
             {{ allListedSelected ? '取消全选' : '全选本页' }}
           </button>
           <button class="link" :disabled="busy" @click="emit('rescan')">重新扫描</button>
         </div>
+      </div>
+      <div class="tier-bar">
+        <button
+          v-for="item in TIER_FILTERS"
+          :key="item.id"
+          class="tier-chip"
+          :class="{ on: tierFilter === item.id }"
+          @click="tierFilter = item.id"
+        >
+          {{ item.label }}
+        </button>
       </div>
 
       <ul class="rows">
@@ -204,8 +237,13 @@ function groupLabel(groupId: string): string {
             <div class="row-text">
               <div class="row-title">
                 <span class="name">{{ rule.name }}</span>
-                <span v-if="isRecycleBin(rule)" class="chip">永久删除</span>
-                <span v-else-if="rule.risk === 'recoverable' && !isCustomRule(rule)" class="chip">需重建</span>
+                <span
+                  class="chip"
+                  :class="{ danger: rule.impact === 'permanent', soft: rule.impact === 'unnoticeable', warn: rule.impact === 'redownload' || rule.impact === 'offline' }"
+                >
+                  {{ impactLabel(rule) }}
+                </span>
+                <span v-if="rule.requiresAppClose" class="chip warn">需关闭应用</span>
                 <span v-if="lockedByAdmin(rule)" class="chip warn">需管理员</span>
                 <span v-else-if="statusLabel(rule)" class="chip warn">{{ statusLabel(rule) }}</span>
               </div>
@@ -222,7 +260,7 @@ function groupLabel(groupId: string): string {
 
           <div v-if="expandedRuleId === rule.ruleId" class="row-detail">
             <p v-if="rule.description" class="detail-line">{{ rule.description }}</p>
-            <p v-if="rule.impact" class="detail-line muted">影响：{{ rule.impact }}</p>
+            <p v-if="rule.impactText" class="detail-line muted">影响：{{ rule.impactText }}</p>
             <p v-if="rule.runningProcesses.length" class="detail-line muted">
               正在运行、会占用这里的程序：{{ rule.runningProcesses.join('、') }}
             </p>
@@ -338,7 +376,35 @@ function groupLabel(groupId: string): string {
 
 .summary-actions {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 10px;
+}
+
+.tier-bar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+
+.tier-chip {
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.tier-chip.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 600;
 }
 
 .link {
@@ -467,6 +533,17 @@ function groupLabel(groupId: string): string {
   background: var(--surface-muted);
   border: 1px solid var(--border);
   color: var(--text-faint);
+}
+
+.chip.soft {
+  background: var(--surface-muted);
+  color: var(--text-soft);
+}
+
+.chip.danger {
+  background: rgb(200 40 40 / 12%);
+  color: #b42318;
+  font-weight: 600;
 }
 
 .row-meta {

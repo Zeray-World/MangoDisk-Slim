@@ -241,6 +241,8 @@ mod tests {
             category: CleanupCategory::System,
             group: crate::cleanup::CleanupGroup::System,
             risk,
+            impact: crate::cleanup::CleanupImpact::Rebuild,
+            tier: 2,
             default_selected,
             recommended_selected: default_selected,
             bytes,

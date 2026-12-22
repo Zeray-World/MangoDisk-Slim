@@ -4,8 +4,10 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 import type {
   CleanupExecutionProgress,
+  CleanupImpact,
   PresentedCleanupResult,
   PresentedCleanupScanResult,
+  PresentedScanRuleResult,
 } from '@/lib/models/cleanup/cleanup';
 import { STANDARD_CLEANUP_SCAN_SCOPE, type CleanupScanScope } from '@/lib/models/cleanup/cleanup';
 import type { TraversalProgress } from '@/lib/models/presentation/progress';
@@ -13,6 +15,7 @@ import type { VolumeInfo } from '@/lib/models/storage/volume';
 import { CleanupService } from '@/lib/services/cleanup/cleanup-service';
 import type { ApplicationCloseBatchResult } from '@/lib/models/applications/application-close';
 import { cleanupResult, snapshot } from '@/lib/utils/cleanup/cleanup-rule-text';
+import { needsRiskConfirm } from '@/mini/cleanup-impact';
 import { buildCloseAppItems, type CloseAppItem } from '@/mini/close-apps';
 import CleanStage from '@/mini/clean-stage.vue';
 import CustomStage from '@/mini/custom-stage.vue';
@@ -35,6 +38,7 @@ import {
   type CustomRuleRecord,
 } from '@/mini/custom-rules';
 import MdCloseApps from '@/mini/md-close-apps.vue';
+import MdRiskConfirm from '@/mini/md-risk-confirm.vue';
 import MdStarReminder from '@/mini/md-star-reminder.vue';
 import { formatBytes, resolveCleanupMessage } from '@/mini/presentation';
 import ResultStage from '@/mini/result-stage.vue';
@@ -124,6 +128,10 @@ const starReminderIcon = ref<string | null>(null);
 const closeItems = ref<CloseAppItem[] | null>(null);
 const pendingCleanRuleIds = ref<string[]>([]);
 const closeBusy = ref(false);
+// Risk summary shown before anything with a non-trivial consequence runs.
+const riskItems = ref<PresentedScanRuleResult[] | null>(null);
+const pendingRiskRuleIds = ref<string[]>([]);
+const cleanRuleMeta = ref<Record<string, { impact: CleanupImpact; tier: number; requiresAppClose: boolean }>>({});
 
 const customIcons = computed<Record<string, string>>(() => {
   const icons: Record<string, string> = {};
@@ -150,7 +158,11 @@ const disabledRuleIds = computed(() => {
 const activeCustomRules = computed(() => customRules.value.filter(rule => rule.enabled));
 
 const busy = (): boolean =>
-  phase.value === 'scanning' || phase.value === 'cleaning' || closeBusy.value || closeItems.value !== null;
+  phase.value === 'scanning' ||
+  phase.value === 'cleaning' ||
+  closeBusy.value ||
+  closeItems.value !== null ||
+  riskItems.value !== null;
 
 /** Command errors carry a stable `code`; only transport failures stay raw. */
 function describeError(failure: unknown): string {
@@ -361,6 +373,33 @@ async function startClean(): Promise<void> {
   );
   if (!cleanable.length) return;
   error.value = '';
+  const risky = (scan.value?.rules ?? []).filter(
+    rule => cleanable.includes(rule.ruleId) && needsRiskConfirm(rule.impact)
+  );
+  if (risky.length) {
+    pendingRiskRuleIds.value = cleanable;
+    riskItems.value = risky;
+    return;
+  }
+  await proceedClean(cleanable);
+}
+
+function confirmRisk(): void {
+  const pending = pendingRiskRuleIds.value;
+  riskItems.value = null;
+  pendingRiskRuleIds.value = [];
+  if (pending.length) void proceedClean(pending);
+}
+
+function cancelRisk(): void {
+  riskItems.value = null;
+  pendingRiskRuleIds.value = [];
+  error.value = '已取消，未删除任何文件。';
+}
+
+async function proceedClean(cleanable: string[]): Promise<void> {
+  if (!cleanable.length) return;
+  error.value = '';
   const selectedRules = (scan.value?.rules ?? []).filter(rule => cleanable.includes(rule.ruleId));
   // Rules that declare a close requirement are refused by Core while their
   // applications are running. Project artifact rules are excluded: their
@@ -387,6 +426,12 @@ async function executeClean(cleanable: string[]): Promise<void> {
   const selectedRules = (scan.value?.rules ?? []).filter(rule => cleanable.includes(rule.ruleId));
   expectedCleanBytes.value = selectedRules.reduce((sum, rule) => sum + (rule.bytes || 0), 0);
   cleanRuleNames.value = Object.fromEntries(selectedRules.map(rule => [rule.ruleId, rule.name]));
+  cleanRuleMeta.value = Object.fromEntries(
+    selectedRules.map(rule => [
+      rule.ruleId,
+      { impact: rule.impact, tier: rule.tier, requiresAppClose: rule.requiresAppClose },
+    ])
+  );
   phase.value = 'cleaning';
   execProgress.value = null;
   try {
@@ -506,6 +551,13 @@ async function elevate(): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (riskItems.value) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelRisk();
+    }
+    return;
+  }
   if (closeItems.value) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -677,11 +729,20 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
       :result="result"
       :expected-bytes="expectedCleanBytes"
       :rule-names="cleanRuleNames"
+      :rule-impacts="cleanRuleMeta"
       @cancel="cancelClean"
       @close="closeWindow"
     />
 
     <p v-if="error && phase === 'result'" class="toast">{{ error }}</p>
+
+    <MdRiskConfirm
+      v-if="riskItems"
+      :rules="riskItems"
+      :busy="closeBusy"
+      @confirm="confirmRisk"
+      @cancel="cancelRisk"
+    />
 
     <MdCloseApps
       v-if="closeItems"

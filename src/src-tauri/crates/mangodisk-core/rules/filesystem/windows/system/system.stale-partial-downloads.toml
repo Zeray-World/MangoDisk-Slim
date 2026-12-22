@@ -1,13 +1,12 @@
-# Windows browsers and download managers use these temporary extensions. Only
-# files older than seven days are eligible, and the rule remains recoverable
-# and unselected by default.
 id = "system.stale-partial-downloads"
 schema_version = 3
-rule_version = 1
+rule_version = 2
 platform = "windows"
 category = "system"
 risk = "recoverable"
+impact = "permanent"
 default_selected = false
+recommended_selected = false
 required_stopped_processes = []
 
 [[applicability]]
@@ -30,6 +29,6 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "The matcher selects only files ending in crdownload, download, partial, or part within three levels of Downloads and applies MangoDisk's seven-day age gate; completed downloads and recent partial transfers are excluded"
-verified_at = "2026-07-17"
+evidence = "Only incomplete-download temporary extensions older than seven days are matched directly below Downloads. Completed downloads and other files are never selected. Deleted partial downloads cannot be resumed and must be restarted."
+verified_at = "2026-12-22"
 verified_platform = "windows"

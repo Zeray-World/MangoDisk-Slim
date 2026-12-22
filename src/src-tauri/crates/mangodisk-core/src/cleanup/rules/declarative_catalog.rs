@@ -8,15 +8,16 @@ use std::{
 
 use mangodisk_platform::FileReadStage;
 
-use crate::cleanup::CleanupCategory;
+use crate::cleanup::{CleanupCategory, CleanupImpact};
 use crate::{
     cleanup::rules::{
         declarative_schema::{
             parse_catalog, DeclarativeApplicabilitySource, DeclarativeExecutionSource,
             DeclarativeMatcherSource, DeclarativeRootKind, DeclarativeRootSource,
-            DeclarativeRuleSource, RootVariable, SourceCategory, SourceLifecycle, SourcePlatform,
-            SourceRisk,
+            DeclarativeRuleSource, RootVariable, SourceCategory, SourceImpact, SourceLifecycle,
+            SourcePlatform, SourceRisk,
         },
+        root_validation::{is_windows_protected_install_root, validate_current_temp_root_directory},
         models::{
             ApplicabilityProbe, ExecutionSpec, MatcherSpec, PlatformConstraint, RootSpec,
             RuleLifecycle, RuleRiskLevel, RuleSpec, VerificationMetadata,
@@ -95,7 +96,19 @@ fn compile_declarative_source(source: DeclarativeRuleSource) -> Result<RuleSpec,
     let mut discovery_read_failures = mangodisk_platform::FileReadFailures::default();
     for root in &source.roots {
         match resolve_root_source(root, &mut discovery_read_failures) {
-            Ok(resolved) => roots.extend(resolved),
+            Ok(resolved) => {
+                for resolved_root in resolved {
+                    if is_windows_protected_install_root(&resolved_root.resolved_path) {
+                        log::warn!(
+                            "cleanup_protected_root_skipped rule_id={} root={} reason=path is inside the Windows or Program Files directory",
+                            source.id,
+                            diagnostic_path(&resolved_root.resolved_path)
+                        );
+                        continue;
+                    }
+                    roots.push(resolved_root);
+                }
+            }
             Err(RootResolutionError::ReadFailed { path, error }) => {
                 discovery_read_failures.record(&path, &error, FileReadStage::OpenDirectory);
                 log::warn!(
@@ -116,14 +129,26 @@ fn compile_declarative_source(source: DeclarativeRuleSource) -> Result<RuleSpec,
         .cloned()
         .map(|probe| applicability(probe, &source.id))
         .collect::<Result<Vec<_>, _>>()?;
+    let temp_root_policy = source
+        .roots
+        .iter()
+        .any(|root| {
+            super::declarative_schema::parse_root_template(&root.template)
+                .map(|parts| parts.variable == RootVariable::Temp)
+                .unwrap_or(false)
+        });
+    let impact = impact(source.impact, source.risk, source.default_selected);
+    let (id, default_selected) = (source.id, source.default_selected);
     Ok(RuleSpec {
-        id: source.id,
+        id,
         schema_version: source.schema_version,
         rule_version: source.rule_version,
         platform,
         category: category(source.category),
         risk: risk(source.risk),
-        default_selected: source.default_selected,
+        impact,
+        default_selected,
+        temp_root_policy,
         recommended_selected: source
             .recommended_selected
             .unwrap_or(source.default_selected),
@@ -146,6 +171,31 @@ fn resolve_root_source(
     source: &DeclarativeRootSource,
     failures: &mut mangodisk_platform::FileReadFailures,
 ) -> Result<Vec<RootSpec>, RootResolutionError> {
+    let parsed = super::declarative_schema::parse_root_template(&source.template)
+        .map_err(RootResolutionError::Failed)?;
+    if parsed.variable == RootVariable::Temp {
+        // TEMP/TMP are user-controlled. An unsafe value must skip the rule
+        // instead of failing the whole catalog or exposing durable folders.
+        let base = env::temp_dir();
+        if let Err(reason) = validate_current_temp_root_directory(&base) {
+            log::warn!(
+                "cleanup_temp_root_skipped template={} reason={}",
+                source.template,
+                reason
+            );
+            return Ok(Vec::new());
+        }
+        if fs::symlink_metadata(&base)
+            .map(|metadata| is_link_like(&metadata))
+            .unwrap_or(false)
+        {
+            log::warn!(
+                "cleanup_temp_root_skipped template={} reason=temp root is a link or reparse point",
+                source.template
+            );
+            return Ok(Vec::new());
+        }
+    }
     let base = resolve_root_template(&source.template).map_err(RootResolutionError::Failed)?;
     match source.kind {
         DeclarativeRootKind::Static => Ok(vec![RootSpec {
@@ -382,6 +432,7 @@ fn required_environment_path(name: &str) -> Result<PathBuf, String> {
 fn matcher(source: DeclarativeMatcherSource) -> MatcherSpec {
     match source {
         DeclarativeMatcherSource::All => MatcherSpec::All,
+        DeclarativeMatcherSource::FileOnly => MatcherSpec::FileOnly,
         DeclarativeMatcherSource::NameEquals { values } => MatcherSpec::NameEquals(values),
         DeclarativeMatcherSource::NameGlob { values } => MatcherSpec::NameGlob(values),
         DeclarativeMatcherSource::ExtensionIn { values } => MatcherSpec::ExtensionIn(values),
@@ -397,6 +448,25 @@ fn matcher(source: DeclarativeMatcherSource) -> MatcherSpec {
             MatcherSpec::AnyOf(items.into_iter().map(matcher).collect())
         }
         DeclarativeMatcherSource::Not { item } => MatcherSpec::Not(Box::new(matcher(*item))),
+    }
+}
+
+const fn impact(
+    declared: Option<SourceImpact>,
+    risk: SourceRisk,
+    default_selected: bool,
+) -> CleanupImpact {
+    match declared {
+        Some(SourceImpact::Unnoticeable) => CleanupImpact::Unnoticeable,
+        Some(SourceImpact::Rebuild) => CleanupImpact::Rebuild,
+        Some(SourceImpact::Redownload) => CleanupImpact::Redownload,
+        Some(SourceImpact::Offline) => CleanupImpact::Offline,
+        Some(SourceImpact::Permanent) => CleanupImpact::Permanent,
+        // Legacy sources without an explicit impact keep their previous
+        // behavior: auto-selected safe rules stay in the lightest tier and
+        // everything else is treated as rebuildable cache (tier 2).
+        None if default_selected && matches!(risk, SourceRisk::Safe) => CleanupImpact::Unnoticeable,
+        None => CleanupImpact::Rebuild,
     }
 }
 

@@ -1,14 +1,16 @@
 # Modern Weixin and legacy WeChat keep diagnostic logs and a small rendering
 # cache beside plug-ins and account state. Only the explicitly listed
-# diagnostics and cache paths are selected; messages, plug-ins, login data,
+# rendering cache and crash-report paths are selected; messages, plug-ins, login data,
 # network state, and user files remain outside the rule.
 id = "app.wechat-diagnostic-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"
-default_selected = true
+default_selected = false
+recommended_selected = true
 required_stopped_processes = ["Weixin.exe", "WeChat.exe"]
 
 [[applicability]]
@@ -22,7 +24,7 @@ items = [
 template = "${roaming_app_data}/Tencent"
 kind = "childDirectories"
 child_names = ["xwechat", "WeChat"]
-suffixes = ["log", "radium/cache", "crashinfo/reports", "crash/Reports"]
+suffixes = ["radium/cache", "crashinfo/reports", "crash/Reports"]
 
 [matcher]
 kind = "all"

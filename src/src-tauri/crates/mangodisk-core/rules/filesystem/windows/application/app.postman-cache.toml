@@ -3,7 +3,8 @@
 # limited to direct partition children followed by fixed cache suffixes.
 id = "app.postman-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"
@@ -41,9 +42,6 @@ template = "${roaming_app_data}/Postman/GrShaderCache"
 
 [[roots]]
 template = "${roaming_app_data}/Postman/GraphiteDawnCache"
-
-[[roots]]
-template = "${roaming_app_data}/Postman/logs"
 
 [[roots]]
 template = "${roaming_app_data}/Postman/Shared Dictionary/cache"

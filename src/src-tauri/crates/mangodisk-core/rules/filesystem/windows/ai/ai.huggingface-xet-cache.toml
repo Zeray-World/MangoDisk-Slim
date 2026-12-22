@@ -3,7 +3,8 @@
 # preserved; only documented transfer caches and logs are eligible.
 id = "ai.huggingface-xet-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+impact = "offline"
 platform = "windows"
 category = "ai"
 risk = "recoverable"

@@ -1,0 +1,36 @@
+id = "app.netease-cloud-music-diagnostic-logs"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "application"
+risk = "safe"
+impact = "unnoticeable"
+default_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${local_app_data}/NetEase/CloudMusic/Log"
+
+[matcher]
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "extensionIn", values = ["log"] },
+  { kind = "olderThan", days = 30 },
+  { kind = "maxDepth", depth = 2 },
+]
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "NetEase Cloud Music writes client diagnostics to Local/NetEase/CloudMusic/Log. Only .log files older than 30 days are matched; downloaded music, playlists, account data and the playback cache are handled by different rules or remain untouched."
+verified_at = "2026-12-22"
+verified_platform = "windows"
+references = [  "https://music.163.com/"
+]

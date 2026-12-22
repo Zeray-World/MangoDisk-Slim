@@ -1,13 +1,15 @@
-# Windows Error Reporting stores application crash dumps in
-# LOCALAPPDATA\CrashDumps. This directory does not contain application binaries
-# or user documents; cleaning it only removes diagnostics for earlier crashes.
+# Windows Error Reporting writes user-mode crash dumps to LocalAppData\CrashDumps.
+# Only explicit .dmp files older than 30 days are selected so recent crash
+# evidence stays available and unrelated files in the folder are preserved.
 id = "system.crash-dumps"
 schema_version = 3
-rule_version = 1
+rule_version = 2
 platform = "windows"
 category = "system"
-risk = "safe"
-default_selected = true
+risk = "recoverable"
+impact = "permanent"
+default_selected = false
+recommended_selected = false
 required_stopped_processes = []
 
 [[applicability]]
@@ -17,7 +19,12 @@ kind = "anyRootExists"
 template = "${local_app_data}/CrashDumps"
 
 [matcher]
-kind = "all"
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "extensionIn", values = ["dmp"] },
+  { kind = "olderThan", days = 30 },
+]
 
 [execution]
 kind = "deleteMatchingContents"
@@ -25,7 +32,7 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "Windows Error Reporting documents Local AppData/CrashDumps as the default local user-mode dump folder; this rule matches the directory contents without an age filter, so recent dumps must be retained by deselecting the rule when troubleshooting"
-verified_at = "2026-07-17"
+evidence = "Microsoft documents Local AppData/CrashDumps as the user-mode dump folder. Only .dmp files older than 30 days are matched; recent dumps and all other files remain for diagnosis. Deleted dumps cannot be recovered."
+verified_at = "2026-12-22"
 verified_platform = "windows"
 references = ["https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps"]

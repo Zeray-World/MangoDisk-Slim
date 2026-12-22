@@ -3,7 +3,8 @@
 # Cache directory is owned separately by the opt-in playback cache rule.
 id = "app.netease-cloud-music-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"
@@ -47,9 +48,6 @@ template = "${local_app_data}/NetEase/CloudMusic/webapp91x64/Shared Dictionary/c
 
 [[roots]]
 template = "${local_app_data}/NetEase/CloudMusic/webapp91x64/Crashpad/reports"
-
-[[roots]]
-template = "${local_app_data}/NetEase/CloudMusic/Log"
 
 [matcher]
 kind = "all"

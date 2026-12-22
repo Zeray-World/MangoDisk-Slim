@@ -3,7 +3,8 @@
 # Only fixed rendering and diagnostic boundaries are selected.
 id = "app.signal-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"
@@ -44,9 +45,6 @@ template = "${roaming_app_data}/Signal/GraphiteDawnCache"
 
 [[roots]]
 template = "${roaming_app_data}/Signal/Shared Dictionary/cache"
-
-[[roots]]
-template = "${roaming_app_data}/Signal/logs"
 
 [[roots]]
 template = "${roaming_app_data}/Signal/Crashpad/reports"

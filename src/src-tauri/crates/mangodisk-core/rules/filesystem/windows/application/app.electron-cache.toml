@@ -1,6 +1,7 @@
 id = "app.electron-cache"
 schema_version = 3
-rule_version = 9
+rule_version = 10
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"
@@ -15,13 +16,13 @@ kind = "anyRootExists"
 template = "${roaming_app_data}"
 kind = "childDirectories"
 child_names = ["Slack", "Microsoft Teams", "Figma", "obsidian", "Insomnia", "Claude", "GitHub Desktop"]
-suffixes = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "GraphiteDawnCache", "Shared Dictionary/cache", "logs", "Crashpad/reports"]
+suffixes = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "GraphiteDawnCache", "Shared Dictionary/cache"]
 
 [[roots]]
 template = "${local_app_data}"
 kind = "childDirectories"
 child_names = ["Slack", "Microsoft Teams", "Figma", "obsidian", "Insomnia", "Claude", "GitHub Desktop"]
-suffixes = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "GraphiteDawnCache", "Shared Dictionary/cache", "logs", "Crashpad/reports"]
+suffixes = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "GraphiteDawnCache", "Shared Dictionary/cache"]
 
 [matcher]
 kind = "all"

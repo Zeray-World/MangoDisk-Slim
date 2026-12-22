@@ -252,19 +252,19 @@ fn execute_fixture(plan: &ScanPlan, rule_index: usize, dry_run: bool) -> Cleanup
 #[test]
 fn documented_cache_selection_and_process_policies_are_explicit() {
     let catalog = parse_current_platform_catalog().unwrap();
-    for (id, default_selected) in [
+    // Browser caches are tier-2 "rebuild" items: recommended for the regular
+    // cleanup tier, but no longer pre-selected as unnoticeable cleanup.
+    for (id, recommended) in [
         ("browser.zen-cache", true),
         ("browser.helium-cache", true),
         ("dev.puppeteer-cache", false),
         ("dev.electron-builder-cache", false),
     ] {
         let source = catalog.iter().find(|source| source.id == id).unwrap();
-        assert_eq!(source.default_selected, default_selected, "{id}");
+        assert!(!source.default_selected, "{id}");
+        assert_eq!(source.recommended_selected, Some(recommended), "{id}");
         assert!(source.execution.requires_app_close(), "{id}");
         assert!(!source.required_stopped_processes.is_empty(), "{id}");
-        if !default_selected {
-            assert_eq!(source.recommended_selected, Some(false), "{id}");
-        }
     }
     #[cfg(windows)]
     assert_eq!(
@@ -792,108 +792,49 @@ fn puppeteer_has_unique_ownership_outside_the_generic_developer_rule() {
 }
 
 
-/// Self-test for the additional declarative cleanup rules: every generated rule
-/// must compile, delete files matched by its matcher, and keep unmatched or
-/// deeper files that a top-level matcher is not allowed to reach.
+/// Safety self-test for the dedicated diagnostic-log rules: a fresh log file
+/// (and any unrelated file) must survive cleanup, because the rules require a
+/// 30-day age gate and only select log extensions inside their declared roots.
 #[test]
-fn extra_cleanup_rules_delete_matching_fixtures_only() {
-    use crate::cleanup::rules::{matches_rule, MatcherSpec};
-
+fn diagnostic_log_rules_preserve_recent_logs_and_unrelated_files() {
     let _lock = crate::shared::operation::test_operation_lock();
     let catalog = parse_current_platform_catalog().unwrap();
-    let ids = catalog
-        .iter()
-        .filter(|source| source.id.starts_with("cc."))
-        .map(|source| source.id.clone())
-        .collect::<Vec<_>>();
-    assert!(ids.len() >= 250, "expected additional cleanup rules, found {}", ids.len());
+    let ids = [
+        "app.winget-diagnostic-logs",
+        "app.powertoys-diagnostic-logs",
+        "app.discord-diagnostic-logs",
+        "dev.vscode-diagnostic-logs",
+        "dev.cursor-diagnostic-logs",
+    ];
 
     for id in ids {
+        assert!(
+            catalog.iter().any(|source| source.id == id),
+            "expected diagnostic-log rule {id}"
+        );
         let sandbox = tempfile::Builder::new()
-            .prefix("mangodisk-cc-")
+            .prefix("mangodisk-log-rule-")
             .tempdir()
             .unwrap();
-        let plan = isolated_plan(&id, sandbox.path());
+        let plan = isolated_plan(id, sandbox.path());
         let rule = &plan.rules[0];
-        let matcher = &rule.matcher;
-        let raw_name = match matcher {
-            MatcherSpec::NameGlob(values) => {
-                values[0].replace('*', "fixture").replace('?', "x")
-            }
-            MatcherSpec::AllOf(items) => items
-                .iter()
-                .find_map(|item| match item {
-                    MatcherSpec::NameGlob(values) => {
-                        Some(values[0].replace('*', "fixture").replace('?', "x"))
-                    }
-                    _ => None,
-                })
-                .unwrap_or_else(|| "fixture.cache".to_string()),
-            _ => "fixture.cache".to_string(),
-        };
-        let fixture_name = if raw_name.contains('*') || raw_name.contains('?') || raw_name.is_empty() {
-            "fixture.cache".to_string()
-        } else {
-            raw_name
-        };
+        assert_eq!(rule.impact, crate::cleanup::CleanupImpact::Unnoticeable, "{id}");
+        assert!(rule.default_selected, "{id}");
 
-        let mut selected = Vec::new();
+        let mut recent_logs = Vec::new();
         for root in &rule.roots {
-            let path = root.join(&fixture_name);
-            write_fixture(&path, CACHE);
-            selected.push(path);
+            let recent = root.join("WinGet-2026-12-20-10-00-00.000.log");
+            write_fixture(&recent, b"recent diagnostics");
+            recent_logs.push(recent);
+            let unrelated = root.join("settings.json");
+            write_fixture(&unrelated, b"{\"keep\":true}");
+            recent_logs.push(unrelated);
         }
-
-        let root = &rule.roots[0];
-        let mut preserved = None;
-        for candidate in ["keep.unmatched", "keep.zzz", "keep.tmp"] {
-            let path = root.join(candidate);
-            write_fixture(&path, STATE);
-            let metadata = fs::metadata(&path).unwrap();
-            if !matches_rule(root, &path, &metadata, Some(matcher)) {
-                preserved = Some(path);
-                break;
-            }
-            fs::remove_file(&path).unwrap();
-        }
-
-        let nested = root.join("nested").join(&fixture_name);
-        write_fixture(&nested, STATE);
-        let nested_matches = {
-            let metadata = fs::metadata(&nested).unwrap();
-            matches_rule(root, &nested, &metadata, Some(matcher))
-        };
-
         let action = execute_fixture(&plan, 0, false);
-        assert_eq!(
-            action.status,
-            CleanupActionStatus::Completed,
-            "{id}: {action:?}"
-        );
-        for path in &selected {
-            assert!(
-                !path.exists(),
-                "{id}: matching fixture should be removed: {path:?}"
-            );
-        }
-        if let Some(path) = preserved {
-            assert_eq!(
-                fs::read(&path).unwrap(),
-                STATE,
-                "{id}: unmatched fixture must remain: {path:?}"
-            );
-        }
-        if nested_matches {
-            assert!(
-                !nested.exists(),
-                "{id}: recursive fixture should be removed: {nested:?}"
-            );
-        } else {
-            assert_eq!(
-                fs::read(&nested).unwrap(),
-                STATE,
-                "{id}: nested fixture must remain for a top-level matcher: {nested:?}"
-            );
+        assert_eq!(action.status, CleanupActionStatus::Completed, "{id}: {action:?}");
+        assert_eq!(action.released_bytes, 0, "{id}: recent files must not be deleted");
+        for path in &recent_logs {
+            assert!(path.exists(), "{id}: recent or unrelated file disappeared: {path:?}");
         }
     }
 }

@@ -15,14 +15,16 @@ use super::{
     ApplicabilityProbe, MatcherSpec, RuleRiskLevel,
 };
 use crate::cleanup::{
-    rule_execution::validate_custom_rule_root, CleanupCategory, CustomCleanupModifiedTime,
-    CustomCleanupRule, CUSTOM_CLEANUP_RULE_SCHEMA_VERSION,
+    rule_execution::validate_custom_rule_root, CleanupCategory, CleanupImpact,
+    CustomCleanupModifiedTime, CustomCleanupRule, CUSTOM_CLEANUP_RULE_SCHEMA_VERSION,
 };
 
 const MAX_CUSTOM_RULES: usize = 20;
 const MAX_ROOTS_PER_RULE: usize = 15;
 const MAX_PATTERNS_PER_RULE: usize = 16;
+const MAX_FILTER_VALUES_PER_RULE: usize = 16;
 const MAX_TEXT_LENGTH: usize = 80;
+const MAX_EXTENSION_LENGTH: usize = 16;
 const MAX_FILTER_DAYS: u64 = 3_650;
 
 /// Saved directories can disappear between visits. Only scan preparation may
@@ -163,9 +165,12 @@ fn compile_custom_rule(
         platform,
         category: CleanupCategory::Custom,
         risk: RuleRiskLevel::Recoverable,
+        // User-authored deletion patterns are never part of light cleanup.
+        impact: CleanupImpact::Permanent,
         default_selected: false,
         recommended_selected: false,
         applicability: vec![ApplicabilityProbe::AnyRootExists],
+        temp_root_policy: false,
         roots,
         discovery_read_failures: Default::default(),
         matcher,
@@ -231,6 +236,46 @@ fn validate_custom_rule(
     {
         return Err("custom cleanup size limits are inconsistent".to_string());
     }
+    if definition.extensions.len() > MAX_FILTER_VALUES_PER_RULE
+        || definition.excluded_names.len() > MAX_FILTER_VALUES_PER_RULE
+        || definition.excluded_subdirectories.len() > MAX_FILTER_VALUES_PER_RULE
+    {
+        return Err("a custom cleanup rule has too many filter values".to_string());
+    }
+    for extension in &definition.extensions {
+        let extension = extension.trim().trim_start_matches('.');
+        if extension.is_empty()
+            || extension.len() > MAX_EXTENSION_LENGTH
+            || extension.chars().any(|character| {
+                !(character.is_ascii_alphanumeric() || character == '_' || character == '-')
+            })
+        {
+            return Err("a custom cleanup file extension is invalid".to_string());
+        }
+    }
+    for name in &definition.excluded_names {
+        let name = name.trim();
+        if name.is_empty()
+            || name.chars().count() > MAX_TEXT_LENGTH
+            || name.contains('/')
+            || name.contains('\\')
+            || name.contains("**")
+        {
+            return Err("a custom cleanup excluded file name is invalid".to_string());
+        }
+    }
+    for directory in &definition.excluded_subdirectories {
+        let directory = directory.trim();
+        if directory.is_empty()
+            || directory.chars().count() > MAX_TEXT_LENGTH
+            || directory.contains('/')
+            || directory.contains('\\')
+            || directory.contains(':')
+            || matches!(directory, "." | "..")
+        {
+            return Err("a custom cleanup excluded directory name is invalid".to_string());
+        }
+    }
     match definition.modified_time {
         CustomCleanupModifiedTime::Any => {}
         CustomCleanupModifiedTime::OlderThan { days }
@@ -274,6 +319,34 @@ fn custom_matcher(definition: &CustomCleanupRule) -> Result<MatcherSpec, String>
     if !definition.recursive {
         matchers.push(MatcherSpec::MaxDepth(1));
     }
+    if !definition.extensions.is_empty() {
+        matchers.push(MatcherSpec::ExtensionIn(
+            definition
+                .extensions
+                .iter()
+                .map(|extension| extension.trim().trim_start_matches('.').to_string())
+                .filter(|extension| !extension.is_empty())
+                .collect(),
+        ));
+    }
+    if !definition.excluded_names.is_empty() {
+        matchers.push(MatcherSpec::Not(Box::new(MatcherSpec::NameGlob(
+            definition
+                .excluded_names
+                .iter()
+                .map(|name| name.trim().to_string())
+                .collect(),
+        ))));
+    }
+    if !definition.excluded_subdirectories.is_empty() {
+        matchers.push(MatcherSpec::Not(Box::new(MatcherSpec::PathSegmentIn(
+            definition
+                .excluded_subdirectories
+                .iter()
+                .map(|directory| directory.trim().to_string())
+                .collect(),
+        ))));
+    }
     Ok(MatcherSpec::AllOf(matchers))
 }
 
@@ -299,6 +372,9 @@ mod tests {
             modified_time: CustomCleanupModifiedTime::Any,
             recursive: true,
             remove_empty_directories: false,
+            extensions: Vec::new(),
+            excluded_names: Vec::new(),
+            excluded_subdirectories: Vec::new(),
         }
     }
 
@@ -519,6 +595,74 @@ mod tests {
         }
 
         fs::remove_dir_all(root).expect("remove the nested custom rule fixture");
+    }
+
+    #[test]
+    fn custom_rule_filters_extensions_excluded_names_and_subdirectories() {
+        let root = std::env::temp_dir().join(format!(
+            "mangodisk-custom-filters-{}-{}",
+            std::process::id(),
+            crate::shared::clock::unix_time_ms()
+        ));
+        fs::create_dir_all(root.join("keep")).expect("create filter fixture directory");
+        fs::write(root.join("drop.tmp"), b"x").expect("write matched file");
+        fs::write(root.join("keep.log"), b"x").expect("write extension mismatch");
+        fs::write(root.join("~$lock.tmp"), b"x").expect("write excluded file");
+        fs::create_dir_all(root.join("node_modules")).expect("create excluded directory");
+        fs::write(root.join("node_modules/dep.tmp"), b"x").expect("write nested file");
+
+        let mut definition = fixture(root.clone());
+        definition.name_patterns = vec!["*".to_string()];
+        definition.modified_time = CustomCleanupModifiedTime::Any;
+        definition.extensions = vec!["tmp".to_string()];
+        definition.excluded_names = vec!["~$*".to_string()];
+        definition.excluded_subdirectories = vec!["node_modules".to_string()];
+        let rules = compile_custom_rules(&[definition]).expect("compile filtered custom rule");
+        let matcher = &rules[0].matcher;
+
+        let matches = |path: &std::path::Path| {
+            let metadata = fs::metadata(path).expect("fixture metadata");
+            crate::cleanup::rules::matches_rule(&rules[0].roots[0], path, &metadata, Some(matcher))
+        };
+        assert!(matches(&root.join("drop.tmp")));
+        assert!(!matches(&root.join("keep.log")));
+        assert!(!matches(&root.join("~$lock.tmp")));
+        assert!(!matches(&root.join("node_modules/dep.tmp")));
+        // Custom rules can never be auto-selected and are always deep-clean items.
+        assert!(!rules[0].default_selected);
+        assert!(!rules[0].recommended_selected);
+        assert_eq!(rules[0].impact, CleanupImpact::Permanent);
+        assert_eq!(rules[0].cleanup_tier(), 3);
+
+        fs::remove_dir_all(root).expect("remove filter fixture");
+    }
+
+    #[test]
+    fn custom_rule_rejects_invalid_filter_values() {
+        let root = std::env::temp_dir().join(format!(
+            "mangodisk-custom-filter-invalid-{}-{}",
+            std::process::id(),
+            crate::shared::clock::unix_time_ms()
+        ));
+        fs::create_dir_all(&root).expect("create filter fixture root");
+
+        let invalid_mutations: Vec<Box<dyn Fn(&mut CustomCleanupRule)>> = vec![
+            Box::new(|rule| rule.extensions = vec!["../exe".to_string()]),
+            Box::new(|rule| rule.excluded_names = vec!["nested/file.tmp".to_string()]),
+            Box::new(|rule| rule.excluded_subdirectories = vec!["..".to_string()]),
+            Box::new(|rule| rule.excluded_subdirectories = vec!["a/b".to_string()]),
+            Box::new(|rule| rule.extensions = (0..17).map(|_| "tmp".to_string()).collect()),
+            Box::new(|rule| rule.modified_time = CustomCleanupModifiedTime::OlderThan { days: 0 }),
+        ];
+        for mutate in invalid_mutations {
+            let mut definition = fixture(root.clone());
+            mutate(&mut definition);
+            assert!(
+                compile_custom_rules(&[definition]).is_err(),
+                "invalid custom filter must be rejected"
+            );
+        }
+        fs::remove_dir_all(root).expect("remove filter fixture root");
     }
 
     #[test]

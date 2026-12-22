@@ -20,7 +20,8 @@ use crate::{
         rules::{
             matches_rule,
             root_validation::{
-                validate_automatic_cleanup_root, validate_user_selected_cleanup_root,
+                validate_automatic_cleanup_root, validate_current_temp_root_directory,
+                validate_user_selected_cleanup_root,
             },
             CompiledRule, MatcherSpec, ScanPlan,
         },
@@ -603,10 +604,16 @@ pub(super) fn validate_custom_rule_root(root: &Path) -> Result<PathBuf, String> 
 
 fn validate_compiled_rule_root(rule: &CompiledRule, root: &Path) -> Result<PathBuf, String> {
     if rule.category == crate::cleanup::CleanupCategory::Custom {
-        validate_custom_rule_root(root)
-    } else {
-        validate_rule_root(root, &rule.matcher)
+        return validate_custom_rule_root(root);
     }
+    let canonical = validate_rule_root(root, &rule.matcher)?;
+    if rule.temp_root_policy {
+        // TEMP/TMP can change between scan and execution. Repeat the strict
+        // temporary-directory policy on the canonical path so a poisoned
+        // environment can never turn this rule into a profile-wide deletion.
+        validate_current_temp_root_directory(&canonical)?;
+    }
+    Ok(canonical)
 }
 
 fn is_narrow_stale_download_root(

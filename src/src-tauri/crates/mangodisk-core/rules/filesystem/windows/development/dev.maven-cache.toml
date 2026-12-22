@@ -1,10 +1,15 @@
+# ~/.m2/repository can contain artifacts installed with `mvn install` that no
+# remote repository can provide. The rule therefore never removes repository
+# artifacts; it only matches failed-download markers and transient lock files.
 id = "dev.maven-cache"
 schema_version = 3
 rule_version = 2
 platform = "windows"
 category = "development"
 risk = "recoverable"
+impact = "rebuild"
 default_selected = false
+recommended_selected = false
 required_stopped_processes = []
 
 [[applicability]]
@@ -12,18 +17,22 @@ kind = "anyRootExists"
 
 [[roots]]
 template = "${home}/.m2/repository"
-verified_rebuildable = true
 
 [matcher]
-kind = "all"
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "olderThan", days = 30 },
+  { kind = "nameGlob", values = ["*.lastUpdated", "*.part", "*.part.lock", "*.tmp"] },
+]
 
 [execution]
-kind = "deleteWholeRoot"
+kind = "deleteMatchingContents"
 requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "Maven documents .m2/repository as the local repository for downloaded and locally installed artifacts; settings.xml and project sources remain outside the root, and the rule stays opt-in because locally installed artifacts may require rebuilding"
-verified_at = "2026-07-18"
+evidence = "Maven writes .lastUpdated markers after failed downloads and .part files during transfers. Only those markers and temp files older than 30 days are matched; installed artifacts in .m2/repository, including local private artifacts, remain intact."
+verified_at = "2026-12-22"
 verified_platform = "windows"
-references = ["https://maven.apache.org/guides/mini/guide-configuring-maven.html"]
+references = ["https://maven.apache.org/resolver/configuration.html"]

@@ -1,7 +1,8 @@
 # Additional cleanup rule for MangoDisk.
 id = "cc.adobe-reader-dc"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"
@@ -28,6 +29,6 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "Additional declarative cleanup rule. Only listed cache, log, temp, or diagnostic files are selected; accounts, settings, cookies, history, sessions, databases, and documents remain excluded. Fixture deletion passed."
-verified_at = "2026-12-18"
+evidence = "Restored legacy rule classified as tier-2 rebuildable cache: original cache root and matcher kept; rebuildable content only, recent state kept outside the root."
+verified_at = "2026-12-22"
 verified_platform = "windows"

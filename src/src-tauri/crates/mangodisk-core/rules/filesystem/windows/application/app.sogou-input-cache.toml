@@ -3,7 +3,8 @@
 # Only two fixed Chromium Embedded Framework cache leaves are selected.
 id = "app.sogou-input-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"

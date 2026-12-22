@@ -4,7 +4,9 @@ rule_version = 2
 platform = "windows"
 category = "development"
 risk = "recoverable"
+impact = "redownload"
 default_selected = false
+recommended_selected = false
 required_stopped_processes = []
 
 [[applicability]]
@@ -27,7 +29,7 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "pnpm documents its store as content-addressable package data and provides store path, status, and prune operations; project manifests, configuration, and global executables remain outside the root"
-verified_at = "2026-07-18"
+evidence = "pnpm stores content-addressed package blobs in LocalAppData/pnpm/store. Existing hard-linked node_modules stay usable, but offline installs and new installs must download packages again. This is an explicit deep-clean choice and never selected by default."
+verified_at = "2026-12-22"
 verified_platform = "windows"
-references = ["https://pnpm.io/cli/store"]
+references = ["https://pnpm.io/settings#store-dir"]

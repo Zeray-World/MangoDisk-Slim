@@ -308,6 +308,8 @@ fn rule(
         category: CleanupCategory::System,
         group: CleanupGroup::System,
         risk: RiskLevel::Recoverable,
+        impact: crate::cleanup::CleanupImpact::Rebuild,
+        tier: 2,
         default_selected: false,
         recommended_selected: false,
         bytes,

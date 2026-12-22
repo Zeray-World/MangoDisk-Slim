@@ -1,0 +1,37 @@
+id = "app.wps-diagnostic-logs"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "application"
+risk = "safe"
+impact = "unnoticeable"
+default_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${roaming_app_data}/Kingsoft/office6"
+
+[matcher]
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "pathSegmentIn", values = ["log", "dump"] },
+  { kind = "extensionIn", values = ["log", "xlog", "txt", "dmp"] },
+  { kind = "olderThan", days = 30 },
+  { kind = "maxDepth", depth = 6 },
+]
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "WPS Office writes diagnostics into log and dump folders below Roaming/Kingsoft/office6. Only diagnostic file extensions older than 30 days are matched; documents, recovery data, backups, templates, add-ons, accounts and settings stay outside."
+verified_at = "2026-12-22"
+verified_platform = "windows"
+references = [  "https://www.wps.cn/product/wpswin"
+]

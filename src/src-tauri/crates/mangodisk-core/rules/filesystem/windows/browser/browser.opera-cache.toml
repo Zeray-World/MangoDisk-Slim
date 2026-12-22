@@ -1,10 +1,12 @@
 id = "browser.opera-cache"
 schema_version = 3
-rule_version = 3
+rule_version = 4
+recommended_selected = true
+impact = "rebuild"
 platform = "windows"
 category = "browser"
 risk = "safe"
-default_selected = true
+default_selected = false
 required_stopped_processes = ["opera.exe"]
 
 [[applicability]]

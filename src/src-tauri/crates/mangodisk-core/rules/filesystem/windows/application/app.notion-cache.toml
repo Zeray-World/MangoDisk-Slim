@@ -3,7 +3,8 @@
 # to direct partition children followed by fixed disposable cache suffixes.
 id = "app.notion-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"
@@ -45,15 +46,6 @@ template = "${roaming_app_data}/Notion/GraphiteDawnCache"
 [[roots]]
 template = "${roaming_app_data}/Notion/Shared Dictionary/cache"
 
-[[roots]]
-template = "${roaming_app_data}/Notion/logs"
-
-[[roots]]
-template = "${roaming_app_data}/Notion/Crashpad/reports"
-
-# Every direct child represents a Notion renderer partition. Databases,
-# offline content, cookies, Local Storage, IndexedDB, Service Worker, Network,
-# Preferences, and all other durable state remain outside this suffix list.
 [[roots]]
 template = "${roaming_app_data}/Notion/Partitions"
 kind = "childDirectories"

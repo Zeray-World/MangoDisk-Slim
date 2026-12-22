@@ -1,12 +1,13 @@
 # Additional cleanup rule for MangoDisk.
 id = "cc.picasa-3-3"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+impact = "permanent"
 platform = "windows"
 category = "application"
-risk = "safe"
+risk = "recoverable"
 default_selected = false
-recommended_selected = true
+recommended_selected = false
 required_stopped_processes = []
 
 [[applicability]]
@@ -19,7 +20,11 @@ template = "${local_app_data}/Google/Picasa2/cache"
 template = "${local_app_data}/Google/Picasa2/temp"
 
 [matcher]
-kind = "all"
+kind = "allOf"
+items = [
+  { kind = "all" },
+  { kind = "olderThan", days = 30 },
+]
 
 [execution]
 kind = "deleteMatchingContents"
@@ -27,6 +32,6 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "Additional declarative cleanup rule. Only listed cache, log, temp, or diagnostic files are selected; accounts, settings, cookies, history, sessions, databases, and documents remain excluded. Fixture deletion passed."
-verified_at = "2026-12-18"
+evidence = "Restored legacy rule classified as tier-3 deep cleanup: original target restored; broad file matches require files older than 30 days; explicit risk confirmation is required before execution."
+verified_at = "2026-12-22"
 verified_platform = "windows"

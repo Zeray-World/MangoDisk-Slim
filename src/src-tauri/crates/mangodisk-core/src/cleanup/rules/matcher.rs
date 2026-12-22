@@ -154,12 +154,18 @@ fn platform_character_equal(left: char, right: char) -> bool {
 }
 
 fn is_older_than(metadata: &fs::Metadata, days: u64) -> bool {
-    metadata.modified().ok().is_some_and(|modified| {
-        SystemTime::now()
-            .duration_since(modified)
-            .map(|age| age >= Duration::from_secs(days.saturating_mul(86_400)))
-            .unwrap_or(false)
-    })
+    metadata
+        .modified()
+        .ok()
+        .is_some_and(|modified| is_older_than_at(modified, SystemTime::now(), days))
+}
+
+/// Age boundary shared by every age-gated rule. A file modified exactly at the
+/// retention limit already counts as old enough; future timestamps never do.
+fn is_older_than_at(modified: SystemTime, now: SystemTime, days: u64) -> bool {
+    now.duration_since(modified)
+        .map(|age| age >= Duration::from_secs(days.saturating_mul(86_400)))
+        .unwrap_or(false)
 }
 
 fn is_newer_than(metadata: &fs::Metadata, days: u64) -> bool {
@@ -232,6 +238,32 @@ mod tests {
         ));
 
         fs::remove_dir_all(root).expect("matcher fixture directory must be removed");
+    }
+
+    #[test]
+    fn age_gate_boundary_is_inclusive_and_rejects_future_timestamps() {
+        use std::time::Duration;
+        let now = SystemTime::now();
+        assert!(super::is_older_than_at(
+            now - Duration::from_secs(30 * 86_400),
+            now,
+            30
+        ));
+        assert!(!super::is_older_than_at(
+            now - Duration::from_secs(30 * 86_400 - 1),
+            now,
+            30
+        ));
+        assert!(!super::is_older_than_at(
+            now + Duration::from_secs(60),
+            now,
+            30
+        ));
+        assert!(!super::is_older_than_at(
+            now - Duration::from_secs(8 * 86_400),
+            now,
+            30
+        ));
     }
 
     #[test]

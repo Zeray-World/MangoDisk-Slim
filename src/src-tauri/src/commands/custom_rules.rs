@@ -42,6 +42,34 @@ pub struct CustomRuleRecord {
     /// A disabled rule stays on disk but is skipped by every scan.
     #[serde(default = "enabled_by_default")]
     pub enabled: bool,
+    /// Filter fields are optional so configuration saved by earlier releases
+    /// (which only stored name and roots) keeps loading unchanged.
+    #[serde(default)]
+    pub name_patterns: Option<Vec<String>>,
+    #[serde(default)]
+    pub extensions: Option<Vec<String>>,
+    #[serde(default)]
+    pub excluded_names: Option<Vec<String>>,
+    #[serde(default)]
+    pub excluded_subdirectories: Option<Vec<String>>,
+    #[serde(default)]
+    pub minimum_bytes: Option<u64>,
+    #[serde(default)]
+    pub maximum_bytes: Option<u64>,
+    #[serde(default)]
+    pub modified_time: Option<CustomModifiedTimeRecord>,
+    #[serde(default)]
+    pub recursive: Option<bool>,
+    #[serde(default)]
+    pub remove_empty_directories: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "camelCase", deny_unknown_fields)]
+pub enum CustomModifiedTimeRecord {
+    Any,
+    OlderThan { days: u64 },
+    NewerThan { days: u64 },
 }
 
 fn enabled_by_default() -> bool {
@@ -144,6 +172,7 @@ fn validate_records(rules: &[CustomRuleRecord]) -> Result<(), String> {
                 return Err(format!("「{name}」里的路径需要是完整路径（例如 D:\\Cache）"));
             }
         }
+        validate_rule_filters(name, rule)?;
         match rule.icon.kind.as_str() {
             "default" => {}
             "bundled" => {
@@ -174,6 +203,88 @@ fn validate_records(rules: &[CustomRuleRecord]) -> Result<(), String> {
                 return Err(format!("「{name}」的图标类型无法识别：{other}"));
             }
         }
+    }
+    Ok(())
+}
+
+fn validate_rule_filters(name: &str, rule: &CustomRuleRecord) -> Result<(), String> {
+    const MAX_VALUES: usize = 16;
+    let patterns = rule.name_patterns.as_deref().unwrap_or(&[]);
+    if patterns.len() > MAX_VALUES {
+        return Err(format!("「{name}」的文件名匹配最多 {MAX_VALUES} 条"));
+    }
+    for pattern in patterns {
+        let pattern = pattern.trim();
+        if pattern.is_empty()
+            || pattern.chars().count() > 80
+            || pattern.contains('/')
+            || pattern.contains('\\')
+            || pattern.contains("**")
+        {
+            return Err(format!("「{name}」的文件名匹配写法不合法：{pattern}"));
+        }
+    }
+    let extensions = rule.extensions.as_deref().unwrap_or(&[]);
+    if extensions.len() > MAX_VALUES {
+        return Err(format!("「{name}」的扩展名最多 {MAX_VALUES} 个"));
+    }
+    for extension in extensions {
+        let extension = extension.trim().trim_start_matches('.');
+        if extension.is_empty()
+            || extension.len() > 16
+            || extension.chars().any(|character| {
+                !(character.is_ascii_alphanumeric() || character == '_' || character == '-')
+            })
+        {
+            return Err(format!("「{name}」的扩展名不合法：{extension}"));
+        }
+    }
+    let excluded_names = rule.excluded_names.as_deref().unwrap_or(&[]);
+    if excluded_names.len() > MAX_VALUES {
+        return Err(format!("「{name}」的排除文件名最多 {MAX_VALUES} 条"));
+    }
+    for value in excluded_names {
+        let value = value.trim();
+        if value.is_empty()
+            || value.chars().count() > 80
+            || value.contains('/')
+            || value.contains('\\')
+            || value.contains("**")
+        {
+            return Err(format!("「{name}」的排除文件名不合法：{value}"));
+        }
+    }
+    let excluded_dirs = rule.excluded_subdirectories.as_deref().unwrap_or(&[]);
+    if excluded_dirs.len() > MAX_VALUES {
+        return Err(format!("「{name}」的排除子目录最多 {MAX_VALUES} 个"));
+    }
+    for value in excluded_dirs {
+        let value = value.trim();
+        if value.is_empty()
+            || value.chars().count() > 80
+            || value.contains('/')
+            || value.contains('\\')
+            || value.contains(':')
+            || matches!(value, "." | "..")
+        {
+            return Err(format!("「{name}」的排除子目录不合法：{value}"));
+        }
+    }
+    if rule
+        .minimum_bytes
+        .zip(rule.maximum_bytes)
+        .is_some_and(|(minimum, maximum)| minimum > maximum)
+    {
+        return Err(format!("「{name}」的最小大小不能大于最大大小"));
+    }
+    match &rule.modified_time {
+        Some(CustomModifiedTimeRecord::OlderThan { days })
+        | Some(CustomModifiedTimeRecord::NewerThan { days })
+            if *days == 0 || *days > 3_650 =>
+        {
+            return Err(format!("「{name}」的保留天数需要在 1 到 3650 之间"));
+        }
+        _ => {}
     }
     Ok(())
 }
@@ -363,6 +474,15 @@ mod tests {
                 value: None,
             },
             enabled: true,
+            name_patterns: None,
+            extensions: None,
+            excluded_names: None,
+            excluded_subdirectories: None,
+            minimum_bytes: None,
+            maximum_bytes: None,
+            modified_time: None,
+            recursive: None,
+            remove_empty_directories: None,
         }
     }
 

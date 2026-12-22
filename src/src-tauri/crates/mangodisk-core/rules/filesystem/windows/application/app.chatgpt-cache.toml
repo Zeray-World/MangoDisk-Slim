@@ -4,7 +4,8 @@
 # user-owned .codex directory remain outside the cleanup boundary.
 id = "app.chatgpt-cache"
 schema_version = 3
-rule_version = 2
+rule_version = 3
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"
@@ -18,9 +19,6 @@ items = [
   { kind = "applicationInstalled", identifiers = ["OpenAI.Codex", "ChatGPT", "Codex"] },
   { kind = "anyRootExists" },
 ]
-
-[[roots]]
-template = "${local_app_data}/Packages/OpenAI.Codex_2p2nqsd0c76g0/LocalCache/Local/Codex/Logs"
 
 [[roots]]
 template = "${local_app_data}/Packages/OpenAI.Codex_2p2nqsd0c76g0/LocalCache/Roaming/Codex/web/Codex/component_crx_cache"

@@ -9,11 +9,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 
-import type { CustomCleanupRule } from '@/lib/models/cleanup/custom-cleanup';
+import type {
+  CustomCleanupModifiedTime,
+  CustomCleanupRule,
+} from '@/lib/models/cleanup/custom-cleanup';
 
 export const MAX_CUSTOM_RULES = 20;
 export const MAX_CUSTOM_ROOTS = 15;
 export const MAX_NAME_LENGTH = 40;
+export const MAX_FILTER_VALUES = 16;
 
 export type CustomIconKind = 'default' | 'bundled' | 'file';
 
@@ -30,6 +34,44 @@ export interface CustomRuleRecord {
   icon: CustomIconChoice;
   /** A disabled rule stays saved but is skipped by every scan. */
   enabled: boolean;
+  /** Filename globs such as `*.tmp`; every pattern must stay inside one folder name. */
+  namePatterns: string[];
+  /** Optional extension allowlist (`tmp`, `log`, ...). */
+  extensions: string[];
+  /** Filename globs never selected (e.g. `~$*`). */
+  excludedNames: string[];
+  /** Folder names skipped anywhere below the selected roots. */
+  excludedSubdirectories: string[];
+  minimumBytes: number | null;
+  maximumBytes: number | null;
+  modifiedTime: CustomCleanupModifiedTime;
+  /** false = only files directly inside each selected folder. */
+  recursive: boolean;
+  removeEmptyDirectories: boolean;
+}
+
+/** Conservative defaults used when an older saved rule lacks filter fields. */
+export function normalizeCustomRule(input: Partial<CustomRuleRecord> & Pick<CustomRuleRecord, 'id' | 'name' | 'roots' | 'icon'>): CustomRuleRecord {
+  return {
+    id: input.id,
+    name: input.name,
+    roots: Array.isArray(input.roots) ? [...input.roots] : [],
+    requiresAdmin: input.requiresAdmin === true,
+    icon: input.icon,
+    enabled: input.enabled !== false,
+    // Records saved before filter options existed behaved as `*`, any age,
+    // recursively. Keeping those values preserves user expectations for old
+    // rules; new rules get the conservative defaults from createRule().
+    namePatterns: input.namePatterns?.length ? [...input.namePatterns] : ['*'],
+    extensions: Array.isArray(input.extensions) ? [...input.extensions] : [],
+    excludedNames: Array.isArray(input.excludedNames) ? [...input.excludedNames] : [],
+    excludedSubdirectories: Array.isArray(input.excludedSubdirectories) ? [...input.excludedSubdirectories] : [],
+    minimumBytes: typeof input.minimumBytes === 'number' ? input.minimumBytes : null,
+    maximumBytes: typeof input.maximumBytes === 'number' ? input.maximumBytes : null,
+    modifiedTime: input.modifiedTime ?? { mode: 'any' },
+    recursive: input.recursive ?? true,
+    removeEmptyDirectories: input.removeEmptyDirectories === true,
+  };
 }
 
 export interface CustomCleanupDocument {
@@ -148,6 +190,8 @@ export function newRuleId(): string {
 }
 
 export function createRule(): CustomRuleRecord {
+  // Conservative defaults: only top-level `*.tmp` files, older than 30 days,
+  // never recursive, never removing folders. The user widens them explicitly.
   return {
     id: newRuleId(),
     name: '',
@@ -155,22 +199,35 @@ export function createRule(): CustomRuleRecord {
     requiresAdmin: false,
     icon: { kind: 'default', value: null },
     enabled: true,
+    namePatterns: ['*.tmp'],
+    extensions: [],
+    excludedNames: ['~$*'],
+    excludedSubdirectories: ['.git', 'node_modules'],
+    minimumBytes: null,
+    maximumBytes: null,
+    modifiedTime: { mode: 'olderThan', days: 30 },
+    recursive: false,
+    removeEmptyDirectories: false,
   };
 }
 
 /** Builds the payload Core expects from the editor's presentation record. */
 export function toScanRule(record: CustomRuleRecord): CustomCleanupRule {
+  const patterns = record.namePatterns.map(value => value.trim()).filter(Boolean);
   return {
     schemaVersion: 1,
     id: record.id,
     name: record.name.trim(),
     roots: record.roots.map(root => root.trim()),
-    namePatterns: ['*'],
-    minimumBytes: null,
-    maximumBytes: null,
-    modifiedTime: { mode: 'any' },
-    recursive: true,
-    removeEmptyDirectories: false,
+    namePatterns: patterns.length ? patterns : ['*'],
+    minimumBytes: record.minimumBytes,
+    maximumBytes: record.maximumBytes,
+    modifiedTime: record.modifiedTime,
+    recursive: record.recursive,
+    removeEmptyDirectories: record.removeEmptyDirectories,
+    extensions: record.extensions.map(value => value.trim().replace(/^\./, '')).filter(Boolean),
+    excludedNames: record.excludedNames.map(value => value.trim()).filter(Boolean),
+    excludedSubdirectories: record.excludedSubdirectories.map(value => value.trim()).filter(Boolean),
   };
 }
 
@@ -188,7 +245,7 @@ export async function loadCustomCleanup(): Promise<CustomCleanupDocument> {
     if (!document || !Array.isArray(document.rules)) return emptyDocument();
     return {
       schemaVersion: 2,
-      rules: document.rules.map(rule => ({ ...rule, enabled: rule.enabled !== false })),
+      rules: document.rules.map(rule => normalizeCustomRule(rule)),
       disabledBuiltinIds: Array.isArray(document.disabledBuiltinIds) ? document.disabledBuiltinIds : [],
       builtinCatalog: Array.isArray(document.builtinCatalog) ? document.builtinCatalog : [],
     };
@@ -244,5 +301,31 @@ export function recordProblems(record: CustomRuleRecord): string[] {
   if (record.roots.length > MAX_CUSTOM_ROOTS) problems.push(`最多 ${MAX_CUSTOM_ROOTS} 个路径`);
   if (record.icon.kind === 'bundled' && !record.icon.value) problems.push('请选择一个内置图标');
   if (record.icon.kind === 'file' && !record.icon.value) problems.push('请选择图标文件');
+  if (!record.namePatterns.some(value => value.trim())) problems.push('至少填写一个文件名匹配');
+  if (record.namePatterns.length > MAX_FILTER_VALUES) problems.push(`文件名匹配最多 ${MAX_FILTER_VALUES} 条`);
+  if (record.namePatterns.some(value => /[/\\]/.test(value) || value.includes('**'))) {
+    problems.push('文件名匹配不能包含路径或 **');
+  }
+  if (record.extensions.length > MAX_FILTER_VALUES) problems.push(`扩展名最多 ${MAX_FILTER_VALUES} 个`);
+  if (record.extensions.some(value => !/^[A-Za-z0-9_-]{1,16}$/.test(value.trim().replace(/^\./, '')))) {
+    problems.push('扩展名只能包含字母、数字、下划线和短横线');
+  }
+  if (record.excludedNames.length > MAX_FILTER_VALUES) problems.push(`排除文件名最多 ${MAX_FILTER_VALUES} 条`);
+  if (record.excludedNames.some(value => /[/\\]/.test(value) || value.includes('**'))) {
+    problems.push('排除文件名不能包含路径或 **');
+  }
+  if (record.excludedSubdirectories.length > MAX_FILTER_VALUES) problems.push(`排除子目录最多 ${MAX_FILTER_VALUES} 个`);
+  if (record.excludedSubdirectories.some(value => /[/\\:]/.test(value) || value === '.' || value === '..')) {
+    problems.push('排除子目录只填文件夹名，不能包含路径');
+  }
+  if (record.minimumBytes != null && record.maximumBytes != null && record.minimumBytes > record.maximumBytes) {
+    problems.push('最小大小不能大于最大大小');
+  }
+  if (
+    record.modifiedTime.mode !== 'any' &&
+    (!Number.isInteger(record.modifiedTime.days) || record.modifiedTime.days < 1 || record.modifiedTime.days > 3650)
+  ) {
+    problems.push('保留天数需要在 1 到 3650 之间');
+  }
   return problems;
 }

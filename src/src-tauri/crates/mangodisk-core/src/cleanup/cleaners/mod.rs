@@ -167,6 +167,8 @@ trait CleanupCleaner: Send + Sync {
             category: self.category(),
             group: CleanupGroup::from(self.category()),
             risk: RiskLevel::Recoverable,
+            impact: crate::cleanup::CleanupImpact::Rebuild,
+            tier: 2,
             default_selected: false,
             recommended_selected: false,
             bytes: preview.bytes,

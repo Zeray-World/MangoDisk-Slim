@@ -1,10 +1,12 @@
 id = "app.obs-diagnostic-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
 platform = "windows"
 category = "application"
-risk = "safe"
-default_selected = true
+risk = "recoverable"
+default_selected = false
+recommended_selected = false
+impact = "permanent"
 required_stopped_processes = ["obs64.exe", "obs32.exe"]
 
 [[applicability]]
@@ -14,11 +16,11 @@ kind = "anyRootExists"
 template = "${roaming_app_data}"
 kind = "childDirectories"
 child_names = ["obs-studio", "wxobs-studio"]
-suffixes = ["logs", "profiler_data", "crashes"]
+suffixes = ["profiler_data", "crashes"]
 
 [matcher]
 kind = "olderThan"
-days = 14
+days = 30
 
 [execution]
 kind = "deleteMatchingContents"
@@ -26,6 +28,6 @@ requires_app_close = true
 
 [verification]
 lifecycle = "verified"
-evidence = "The rule expands only known OBS profile directories and selects logs, profiler_data, and crash reports older than fourteen days; recordings, scenes, profiles, plugins, and settings are excluded"
-verified_at = "2026-07-18"
+evidence = "Restored OBS rule narrowed to profiler_data and crash reports older than 30 days; logs moved to app.obs-diagnostic-logs so one file has one owner. Deep cleanup: reports cannot be restored."
+verified_at = "2026-12-22"
 verified_platform = "windows"

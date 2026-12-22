@@ -1,0 +1,36 @@
+id = "app.winget-diagnostic-logs"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "application"
+risk = "safe"
+impact = "unnoticeable"
+default_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${local_app_data}/Packages/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe/LocalState/DiagOutputDir"
+
+[matcher]
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "nameGlob", values = ["WinGet-*.log"] },
+  { kind = "olderThan", days = 30 },
+  { kind = "maxDepth", depth = 1 },
+]
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "Microsoft Learn documents DiagOutputDir as WinGet's log folder and timestamped WinGet-*.log files. Only those logs directly in the folder and older than 30 days are matched; installed.db, sources, settings and installers are preserved."
+verified_at = "2026-12-22"
+verified_platform = "windows"
+references = [  "https://learn.microsoft.com/en-us/windows/package-manager/winget/troubleshooting"
+]

@@ -2,6 +2,81 @@ use serde::{Deserialize, Serialize};
 
 use crate::{filesystem::VolumeInfo, history::OperationRecord, ApplicationCloseMode};
 
+/// User-visible consequence of running a cleanup rule.
+///
+/// The tier is derived centrally from this value so the UI never has to infer
+/// safety from a rule name. Three cleanup tiers are exposed:
+/// 1 = `Unnoticeable` (无感清理), 2 = `Rebuild` (常规清理),
+/// 3 = `Redownload` / `Offline` / `Permanent` (深度清理).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CleanupImpact {
+    /// Historical diagnostics or disposable scratch data with no effect on
+    /// sign-in state, user files, settings or offline use.
+    Unnoticeable,
+    /// Rebuildable caches (browser caches, shader caches, thumbnails, build
+    /// caches). The first launch after cleanup may be slower.
+    Rebuild,
+    /// Data that must be downloaded again before it can be used offline or
+    /// before a package can be restored.
+    Redownload,
+    /// Data that may be required for offline use or that may contain local
+    /// artifacts that cannot be fetched again.
+    Offline,
+    /// Data that cannot be restored after deletion.
+    Permanent,
+}
+
+impl CleanupImpact {
+    /// 1 = 无感清理, 2 = 常规清理, 3 = 深度清理.
+    pub const fn tier(self) -> u8 {
+        match self {
+            Self::Unnoticeable => 1,
+            Self::Rebuild => 2,
+            Self::Redownload | Self::Offline | Self::Permanent => 3,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Unnoticeable => "unnoticeable",
+            Self::Rebuild => "rebuild",
+            Self::Redownload => "redownload",
+            Self::Offline => "offline",
+            Self::Permanent => "permanent",
+        }
+    }
+
+    /// Deep-clean items must never be pre-selected or included by the plain
+    /// "select all" shortcut.
+    pub const fn requires_explicit_confirmation(self) -> bool {
+        !matches!(self, Self::Unnoticeable)
+    }
+}
+
+/// Specialized cleaners emit their own rule facts without a TOML source.
+/// This table is the single place that assigns their user-visible impact.
+pub(crate) fn apply_cleaner_impact(rule: &mut ScanRuleResult) {
+    let impact = match rule.rule_id.as_str() {
+        "special.windows-recycle-bin"
+        | "special.windows-previous-installations"
+        | "special.codex-archived-sessions" => CleanupImpact::Permanent,
+        "special.windows-delivery-optimization"
+        | "special.windows-update-cleanup"
+        | "special.conda-cache"
+        | "special.rust-toolchains" => CleanupImpact::Redownload,
+        id if id.starts_with("special.ai-")
+            || id.starts_with("special.qqlive-offline")
+            || id.starts_with("special.youku-offline")
+            || id.starts_with("special.iqiyi-offline") => CleanupImpact::Offline,
+        id if id.starts_with("special.")
+            || id.starts_with("project.") => CleanupImpact::Rebuild,
+        _ => return,
+    };
+    rule.impact = impact;
+    rule.tier = impact.tier();
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RiskLevel {
@@ -137,6 +212,16 @@ pub struct CustomCleanupRule {
     pub recursive: bool,
     #[serde(default)]
     pub remove_empty_directories: bool,
+    /// Optional extension allowlist, e.g. `["tmp", "log"]`. Empty keeps the
+    /// filename-pattern-only behavior of older saved rules.
+    #[serde(default)]
+    pub extensions: Vec<String>,
+    /// File names excluded from matching; `*` and `?` wildcards are allowed.
+    #[serde(default)]
+    pub excluded_names: Vec<String>,
+    /// Directory names skipped anywhere below the selected roots.
+    #[serde(default)]
+    pub excluded_subdirectories: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -276,6 +361,10 @@ pub struct ScanRuleResult {
     /// Stable product grouping used by GUI and CLI result presenters.
     pub group: CleanupGroup,
     pub risk: RiskLevel,
+    /// Concrete consequence used by the tiered cleanup UI.
+    pub impact: CleanupImpact,
+    /// 1 = 无感清理, 2 = 常规清理, 3 = 深度清理. Derived from `impact` by Core.
+    pub tier: u8,
     pub default_selected: bool,
     /// Shared desktop and CLI recommendation kept separate from automatic selection.
     pub recommended_selected: bool,

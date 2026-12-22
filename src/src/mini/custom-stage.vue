@@ -50,7 +50,16 @@ const pathError = ref('');
 const iconPreview = ref<Record<string, string>>({});
 
 function clone(rules: CustomRuleRecord[]): CustomRuleRecord[] {
-  return rules.map(rule => ({ ...rule, roots: [...rule.roots], icon: { ...rule.icon } }));
+  return rules.map(rule => ({
+    ...rule,
+    roots: [...rule.roots],
+    icon: { ...rule.icon },
+    namePatterns: [...rule.namePatterns],
+    extensions: [...rule.extensions],
+    excludedNames: [...rule.excludedNames],
+    excludedSubdirectories: [...rule.excludedSubdirectories],
+    modifiedTime: { ...rule.modifiedTime },
+  }));
 }
 
 const selected = computed(() => draft.value.find(rule => rule.id === selectedId.value) ?? null);
@@ -196,6 +205,53 @@ function removeRoot(index: number): void {
   if (!selected.value) return;
   selected.value.roots = selected.value.roots.filter((_, position) => position !== index);
   message.value = '已移除路径，记得点保存';
+}
+
+function parseList(value: string): string[] {
+  return value
+    .split(/[,，;；\n]/)
+    .map(item => item.trim())
+    .filter(Boolean);
+}
+
+function setListField(field: 'namePatterns' | 'extensions' | 'excludedNames' | 'excludedSubdirectories', value: string): void {
+  if (selected.value) selected.value[field] = parseList(value);
+}
+
+function setAgeMode(mode: string): void {
+  const rule = selected.value;
+  if (!rule) return;
+  if (mode === 'any') rule.modifiedTime = { mode: 'any' };
+  else if (mode === 'newerThan') {
+    const days = rule.modifiedTime.mode === 'any' ? 7 : rule.modifiedTime.days;
+    rule.modifiedTime = { mode: 'newerThan', days };
+  } else {
+    const days = rule.modifiedTime.mode === 'any' ? 30 : rule.modifiedTime.days;
+    rule.modifiedTime = { mode: 'olderThan', days };
+  }
+}
+
+function setAgeDays(value: string): void {
+  const rule = selected.value;
+  if (!rule || rule.modifiedTime.mode === 'any') return;
+  const parsed = Number.parseInt(value, 10);
+  rule.modifiedTime = { mode: rule.modifiedTime.mode, days: Number.isFinite(parsed) ? parsed : 0 };
+}
+
+function sizeMb(bytes: number | null): string {
+  return bytes == null ? '' : String(Math.round((bytes / (1024 * 1024)) * 100) / 100);
+}
+
+function setSizeField(field: 'minimumBytes' | 'maximumBytes', value: string): void {
+  const rule = selected.value;
+  if (!rule) return;
+  const trimmed = value.trim();
+  if (!trimmed) {
+    rule[field] = null;
+    return;
+  }
+  const parsed = Number.parseFloat(trimmed);
+  rule[field] = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 1024 * 1024) : null;
 }
 
 function setIconKind(kind: CustomIconKind): void {
@@ -405,6 +461,118 @@ onMounted(() => {
             </p>
           </div>
 
+          <div class="field">
+            <span class="label">匹配条件（只清理同时满足以下条件的文件）</span>
+            <div class="filter-grid">
+              <label class="filter-cell">
+                <span class="hint">文件名匹配（逗号分隔，支持 * 和 ?）</span>
+                <input
+                  class="input"
+                  :value="selected.namePatterns.join(', ')"
+                  placeholder="*.tmp, *.log"
+                  @input="setListField('namePatterns', ($event.target as HTMLInputElement).value)"
+                />
+              </label>
+              <label class="filter-cell">
+                <span class="hint">文件扩展名（可选，逗号分隔）</span>
+                <input
+                  class="input"
+                  :value="selected.extensions.join(', ')"
+                  placeholder="tmp, log"
+                  @input="setListField('extensions', ($event.target as HTMLInputElement).value)"
+                />
+              </label>
+              <label class="filter-cell">
+                <span class="hint">修改时间</span>
+                <select class="input" :value="selected.modifiedTime.mode" @change="setAgeMode(($event.target as HTMLSelectElement).value)">
+                  <option value="any">不限</option>
+                  <option value="olderThan">只清理早于 N 天的文件</option>
+                  <option value="newerThan">只清理最近 N 天内的文件</option>
+                </select>
+              </label>
+              <label v-if="selected.modifiedTime.mode !== 'any'" class="filter-cell">
+                <span class="hint">N 天（保留最近 {{ selected.modifiedTime.days }} 天）</span>
+                <input
+                  class="input"
+                  type="number"
+                  min="1"
+                  max="3650"
+                  :value="selected.modifiedTime.days"
+                  @input="setAgeDays(($event.target as HTMLInputElement).value)"
+                />
+              </label>
+              <label class="filter-cell">
+                <span class="hint">排除文件名（逗号分隔）</span>
+                <input
+                  class="input"
+                  :value="selected.excludedNames.join(', ')"
+                  placeholder="~$*"
+                  @input="setListField('excludedNames', ($event.target as HTMLInputElement).value)"
+                />
+              </label>
+              <label class="filter-cell">
+                <span class="hint">排除子目录名（逗号分隔）</span>
+                <input
+                  class="input"
+                  :value="selected.excludedSubdirectories.join(', ')"
+                  placeholder=".git, node_modules"
+                  @input="setListField('excludedSubdirectories', ($event.target as HTMLInputElement).value)"
+                />
+              </label>
+              <label class="filter-cell">
+                <span class="hint">最小文件大小（MB，留空不限）</span>
+                <input
+                  class="input"
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  :value="sizeMb(selected.minimumBytes)"
+                  placeholder="不限"
+                  @input="setSizeField('minimumBytes', ($event.target as HTMLInputElement).value)"
+                />
+              </label>
+              <label class="filter-cell">
+                <span class="hint">最大文件大小（MB，留空不限）</span>
+                <input
+                  class="input"
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  :value="sizeMb(selected.maximumBytes)"
+                  placeholder="不限"
+                  @input="setSizeField('maximumBytes', ($event.target as HTMLInputElement).value)"
+                />
+              </label>
+            </div>
+            <label class="toggle-row inline">
+              <input
+                type="checkbox"
+                :checked="selected.recursive"
+                @change="selected.recursive = ($event.target as HTMLInputElement).checked"
+              />
+              <span class="toggle-box" aria-hidden="true"></span>
+              <span class="toggle-text">
+                扫描子目录
+                <span class="hint">不勾选时只看所选文件夹的第一层文件；自动跳过符号链接和目录联接</span>
+              </span>
+            </label>
+            <label class="toggle-row inline">
+              <input
+                type="checkbox"
+                :checked="selected.removeEmptyDirectories"
+                @change="selected.removeEmptyDirectories = ($event.target as HTMLInputElement).checked"
+              />
+              <span class="toggle-box" aria-hidden="true"></span>
+              <span class="toggle-text">
+                清理空目录
+                <span class="hint">只删除因为这次清理而变空的子目录（包含原本就空的子目录）</span>
+              </span>
+            </label>
+            <p class="hint">
+              影响范围：只删除所选文件夹内同时满足以上条件的文件，不会清空整个目录；自定义清理属于深度清理项，不会自动勾选，执行前会再次确认。
+            </p>
+          </div>
+
           <label class="toggle-row">
             <input
               type="checkbox"
@@ -555,6 +723,22 @@ onMounted(() => {
 
 .add:disabled {
   opacity: 0.5;
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 8px;
+}
+
+.filter-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.toggle-row.inline {
+  margin-top: 6px;
 }
 
 .search {

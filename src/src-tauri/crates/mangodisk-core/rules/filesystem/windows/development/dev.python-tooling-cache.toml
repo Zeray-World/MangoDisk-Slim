@@ -1,6 +1,7 @@
 id = "dev.python-tooling-cache"
 schema_version = 3
-rule_version = 3
+rule_version = 4
+impact = "redownload"
 platform = "windows"
 category = "development"
 risk = "recoverable"

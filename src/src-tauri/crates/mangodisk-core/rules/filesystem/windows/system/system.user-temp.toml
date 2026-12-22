@@ -1,9 +1,14 @@
+# The general temporary directory is resolved from the operating system and
+# re-validated at scan and execution time. Only recognisable temporary file
+# types older than seven days are matched; recovery, installer and in-use files
+# are not selected by age alone.
 id = "system.user-temp"
 schema_version = 3
-rule_version = 1
+rule_version = 2
 platform = "windows"
 category = "system"
 risk = "safe"
+impact = "unnoticeable"
 default_selected = true
 required_stopped_processes = []
 
@@ -14,8 +19,14 @@ kind = "anyRootExists"
 template = "${temp}"
 
 [matcher]
-kind = "olderThan"
-days = 3
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "olderThan", days = 7 },
+  { kind = "extensionIn", values = ["tmp", "temp", "cache", "old", "log", "dmp"] },
+  { kind = "not", item = { kind = "nameGlob", values = ["~$*"] } },
+  { kind = "not", item = { kind = "pathSegmentIn", values = ["AutoRecovery", "Recovery", "PendingRenames", "Backup"] } },
+]
 
 [execution]
 kind = "deleteMatchingContents"
@@ -23,7 +34,7 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "The root is the Windows-designated temporary-files directory returned by the operating system; the matcher preserves recent entries with a three-day age gate"
-verified_at = "2026-07-18"
+evidence = "Root is the OS temp directory; Core rejects TEMP/TMP values resolving to the profile, personal folders, drive roots or protected system locations and skips links. Only temp files older than 7 days match; Office recovery and installer files are excluded."
+verified_at = "2026-12-22"
 verified_platform = "windows"
 references = ["https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppathw"]

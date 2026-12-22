@@ -3,7 +3,8 @@
 # directory expansion or a broad matcher.
 id = "app.telegram-temporary-cache"
 schema_version = 3
-rule_version = 2
+rule_version = 3
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"

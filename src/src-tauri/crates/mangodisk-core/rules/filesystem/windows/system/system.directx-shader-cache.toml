@@ -1,10 +1,15 @@
+# Shader caches are rebuilt by drivers and games. Cleaning them is useful but
+# causes shader recompilation and a slower first launch, so the rule is an
+# explicit tier-2 choice rather than an unnoticeable cleanup.
 id = "system.directx-shader-cache"
 schema_version = 3
-rule_version = 2
+rule_version = 3
 platform = "windows"
 category = "system"
 risk = "safe"
-default_selected = true
+impact = "rebuild"
+default_selected = false
+recommended_selected = false
 required_stopped_processes = []
 
 [[applicability]]
@@ -49,6 +54,6 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "The rule selects only explicitly named per-user Direct3D, OpenGL, Vulkan, and vendor shader-cache directories; driver packages, control-panel settings, game saves, and application data remain outside the roots"
-verified_at = "2026-07-18"
+evidence = "Only named Direct3D, OpenGL, Vulkan and vendor shader-cache directories are selected; driver packages, control-panel settings, game saves and application data stay outside. The first launch of games or graphics apps may stutter while shaders recompile."
+verified_at = "2026-12-22"
 verified_platform = "windows"

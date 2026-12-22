@@ -177,13 +177,18 @@ impl CleanupScanService {
     pub fn scan_previous_installations_with_privileges() -> CoreResult<ScanRuleResult> {
         #[cfg(windows)]
         {
-            cleaners::preview_windows_previous_installations_with_privileges().map_err(|error| {
-                if error.code() == mangodisk_platform::PlatformErrorCode::UserCancelled {
-                    crate::shared::CoreError::operation_cancelled()
-                } else {
-                    error.into()
-                }
-            })
+            cleaners::preview_windows_previous_installations_with_privileges()
+                .map(|mut rule| {
+                    crate::cleanup::apply_cleaner_impact(&mut rule);
+                    rule
+                })
+                .map_err(|error| {
+                    if error.code() == mangodisk_platform::PlatformErrorCode::UserCancelled {
+                        crate::shared::CoreError::operation_cancelled()
+                    } else {
+                        error.into()
+                    }
+                })
         }
         #[cfg(not(windows))]
         Err(crate::shared::CoreError::operation_failed(
@@ -383,6 +388,22 @@ impl CleanupScanService {
         let availability = definitions
             .iter()
             .map(|rule| {
+                if rule.temp_root_policy
+                    && !rule.roots.iter().all(|root| {
+                        crate::cleanup::rules::root_validation::validate_current_temp_root_directory(
+                            root,
+                        )
+                        .is_ok()
+                    })
+                {
+                    // TEMP/TMP can be changed by another process after rule
+                    // compilation. Never scan or count a poisoned temp root.
+                    log::warn!(
+                        "cleanup_temp_rule_skipped rule_id={} reason=temp directory failed the safety policy",
+                        rule.id
+                    );
+                    return false;
+                }
                 rule.discovery_read_failures.count > 0
                     || evaluate_rule(&scan_context.inventory, rule, process_snapshot.as_ref())
                         != Applicability::NotApplicable
@@ -591,6 +612,8 @@ impl CleanupScanService {
                         category: rule.category,
                         group: cleanup_group(rule.category, &rule.roots),
                         risk: public_risk(rule.risk),
+                        impact: rule.impact,
+                        tier: rule.cleanup_tier(),
                         default_selected: rule.default_selected,
                         recommended_selected: rule.recommended_selected,
                         bytes: measured.bytes,
@@ -609,6 +632,9 @@ impl CleanupScanService {
             )
             .collect::<Vec<_>>();
         rules.extend(cleaner_rules);
+        for rule in &mut rules {
+            crate::cleanup::apply_cleaner_impact(rule);
+        }
         let application_close_identities = cleanup_application_close_identities(
             &rules,
             &scan_context.inventory,
@@ -1581,6 +1607,8 @@ mod tests {
             category: crate::cleanup::CleanupCategory::Browser,
             group: CleanupGroup::UserCache,
             risk: RiskLevel::Safe,
+            impact: crate::cleanup::CleanupImpact::Rebuild,
+            tier: 2,
             default_selected: true,
             recommended_selected: true,
             bytes: 1,
@@ -1753,6 +1781,9 @@ mod tests {
             modified_time: crate::cleanup::CustomCleanupModifiedTime::Any,
             recursive: true,
             remove_empty_directories: false,
+            extensions: Vec::new(),
+            excluded_names: Vec::new(),
+            excluded_subdirectories: Vec::new(),
         };
 
         let result = CleanupScanService::scan_with_custom_rules(vec![rule], false, |_| {})
@@ -1798,6 +1829,9 @@ mod tests {
             modified_time: crate::cleanup::CustomCleanupModifiedTime::Any,
             recursive: true,
             remove_empty_directories: false,
+            extensions: Vec::new(),
+            excluded_names: Vec::new(),
+            excluded_subdirectories: Vec::new(),
         };
 
         let result = CleanupScanService::scan_with_custom_rules(vec![rule], false, |_| {})

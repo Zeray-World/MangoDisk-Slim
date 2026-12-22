@@ -140,6 +140,9 @@ mod tests {
             modified_time: CustomCleanupModifiedTime::Any,
             recursive: true,
             remove_empty_directories: false,
+            extensions: Vec::new(),
+            excluded_names: Vec::new(),
+            excluded_subdirectories: Vec::new(),
         }
     }
 

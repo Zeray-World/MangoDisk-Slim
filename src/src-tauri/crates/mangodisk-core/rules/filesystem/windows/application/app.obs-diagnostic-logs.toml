@@ -1,0 +1,39 @@
+id = "app.obs-diagnostic-logs"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "application"
+risk = "safe"
+impact = "unnoticeable"
+default_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${roaming_app_data}"
+kind = "childDirectories"
+child_names = ["obs-studio", "wxobs-studio"]
+suffixes = ["logs"]
+
+[matcher]
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "extensionIn", values = ["log"] },
+  { kind = "olderThan", days = 30 },
+  { kind = "maxDepth", depth = 2 },
+]
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "OBS Studio and its web-view helper keep dated text logs under Roaming/obs-studio/logs. Only .log files older than 30 days are matched; scenes, profiles, plugins, recordings and settings remain untouched."
+verified_at = "2026-12-22"
+verified_platform = "windows"
+references = [  "https://obsproject.com/kb/portable-mode"
+]

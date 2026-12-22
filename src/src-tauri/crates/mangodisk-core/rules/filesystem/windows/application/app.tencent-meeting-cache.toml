@@ -3,7 +3,8 @@
 # profile. Direct-child expansion appends only fixed cache suffixes.
 id = "app.tencent-meeting-cache"
 schema_version = 3
-rule_version = 1
+rule_version = 2
+impact = "rebuild"
 platform = "windows"
 category = "application"
 risk = "safe"
@@ -23,12 +24,6 @@ template = "${roaming_app_data}/Tencent/WeMeet/Global/Data/WebkitCacheData"
 kind = "childDirectories"
 include_all_children = true
 suffixes = ["BrowserMetrics", "Default/Cache", "Default/Code Cache", "Default/GPUCache", "Default/DawnCache", "Default/DawnGraphiteCache", "Default/DawnWebGPUCache", "Default/GrShaderCache", "Default/GraphiteDawnCache", "Default/Shared Dictionary/cache", "GraphiteDawnCache", "GrShaderCache", "ShaderCache"]
-
-[[roots]]
-template = "${roaming_app_data}/Tencent/WeMeet/Global/Logs"
-
-[[roots]]
-template = "${local_app_data}/Tencent/WeMeet/Logs"
 
 [matcher]
 kind = "all"

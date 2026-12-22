@@ -4,7 +4,9 @@ rule_version = 2
 platform = "windows"
 category = "development"
 risk = "recoverable"
+impact = "redownload"
 default_selected = false
+recommended_selected = false
 required_stopped_processes = []
 
 [[applicability]]
@@ -12,9 +14,11 @@ kind = "anyRootExists"
 
 [[roots]]
 template = "${home}/.bun/install/cache"
+verified_rebuildable = true
 
 [[roots]]
 template = "${home}/.cache/node/corepack"
+verified_rebuildable = true
 
 [[roots]]
 template = "${home}/.node-gyp"
@@ -22,18 +26,23 @@ verified_rebuildable = true
 
 [[roots]]
 template = "${home}/.pyenv/pyenv-win/install_cache"
+verified_rebuildable = true
 
 [[roots]]
 template = "${home}/.cache/ruff"
+verified_rebuildable = true
 
 [[roots]]
 template = "${home}/.cache/mypy"
+verified_rebuildable = true
 
 [[roots]]
 template = "${home}/.cache/pre-commit"
+verified_rebuildable = true
 
 [[roots]]
 template = "${home}/.cache/selenium"
+verified_rebuildable = true
 
 [matcher]
 kind = "all"
@@ -44,15 +53,6 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "Documented Bun, Corepack, node-gyp, pyenv, Ruff, mypy, pre-commit, and Selenium caches exclude projects and credentials. Puppeteer is owned only by its dedicated opt-in rule; isolated ownership tests prevent generic-rule deletion or double counting."
-verified_at = "2026-10-21"
+evidence = "Each root is a documented download or tool cache under the profile (bun, corepack, node-gyp headers, pyenv-win, ruff, mypy, pre-commit, selenium). Sources, credentials, editor settings and installed SDKs stay outside; offline use may need re-download."
+verified_at = "2026-12-22"
 verified_platform = "windows"
-references = [
-  "https://bun.sh/docs/pm/global-cache",
-  "https://github.com/nodejs/corepack#environment-variables",
-  "https://github.com/nodejs/node-gyp#command-options",
-  "https://docs.astral.sh/ruff/configuration/#cache-dir",
-  "https://mypy.readthedocs.io/en/stable/command_line.html#cmdoption-mypy-cache-dir",
-  "https://pre-commit.com/#managing-ci-caches",
-  "https://www.selenium.dev/documentation/selenium_manager/#caching",
-]

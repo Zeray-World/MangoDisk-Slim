@@ -32,6 +32,10 @@ pub(crate) struct DeclarativeRuleSource {
     pub platform: SourcePlatform,
     pub category: SourceCategory,
     pub risk: SourceRisk,
+    /// Explicit cleanup consequence. Optional for backward compatibility with
+    /// existing macOS/Linux sources; Windows rules should declare it.
+    #[serde(default)]
+    pub impact: Option<SourceImpact>,
     pub default_selected: bool,
     #[serde(default)]
     pub recommended_selected: Option<bool>,
@@ -92,6 +96,16 @@ pub(crate) enum SourceRisk {
     Safe,
     Recoverable,
     HighImpact,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum SourceImpact {
+    Unnoticeable,
+    Rebuild,
+    Redownload,
+    Offline,
+    Permanent,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -166,6 +180,9 @@ pub(crate) enum DeclarativeApplicabilitySource {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum DeclarativeMatcherSource {
     All,
+    /// Matches regular files only. Directories are still traversed but never
+    /// selected by broad age/extension gates.
+    FileOnly,
     NameEquals {
         values: Vec<String>,
     },
@@ -348,6 +365,7 @@ fn validate_rule(source_name: &str, rule: &DeclarativeRuleSource) -> Result<(), 
             rule.id
         ));
     }
+    validate_impact_policy(rule)?;
     // Candidate rules are development-only and Disabled rules have a known
     // issue. Production resources reject both at the source instead of relying
     // on default_selected=false, because callers could still expose or select
@@ -408,6 +426,10 @@ fn validate_rule(source_name: &str, rule: &DeclarativeRuleSource) -> Result<(), 
             ));
         }
         validate_root_expansion(&rule.id, root, &parts)?;
+        // Roots below %SystemRoot% / %ProgramFiles% are tolerated in legacy
+        // sources for review purposes, but Core drops them before scanning so
+        // they can never be measured, counted or executed (see
+        // `declarative_catalog::compile_declarative_source`).
         validate_protected_root_policy(&rule.id, &parts)?;
         validate_personal_root_policy(rule, &parts)?;
         if matcher_can_match_entire_root(&rule.matcher) {
@@ -436,6 +458,76 @@ fn validate_rule(source_name: &str, rule: &DeclarativeRuleSource) -> Result<(), 
     validate_execution_policy(rule)?;
     validate_process_policy(rule)?;
     Ok(())
+}
+
+fn validate_impact_policy(rule: &DeclarativeRuleSource) -> Result<(), String> {
+    let Some(impact) = rule.impact else {
+        return Ok(());
+    };
+    let impact_name = match impact {
+        SourceImpact::Unnoticeable => "unnoticeable",
+        SourceImpact::Rebuild => "rebuild",
+        SourceImpact::Redownload => "redownload",
+        SourceImpact::Offline => "offline",
+        SourceImpact::Permanent => "permanent",
+    };
+    if rule.default_selected && !matches!(impact, SourceImpact::Unnoticeable) {
+        return Err(format!(
+            "declarative rule {} defaults to selection but declares impact {impact_name}; only unnoticeable rules may be selected by default",
+            rule.id
+        ));
+    }
+    if matches!(impact, SourceImpact::Unnoticeable) {
+        if !matches!(rule.risk, SourceRisk::Safe) {
+            return Err(format!(
+                "declarative rule {} declares unnoticeable impact but is not a safe rule",
+                rule.id
+            ));
+        }
+        if matches!(
+            rule.execution,
+            DeclarativeExecutionSource::DeleteWholeRoot { .. }
+        ) {
+            return Err(format!(
+                "declarative rule {} declares unnoticeable impact but deletes a whole root",
+                rule.id
+            ));
+        }
+        if !matcher_has_age_gate(&rule.matcher, 7) {
+            return Err(format!(
+                "declarative rule {} declares unnoticeable impact without a seven-day age gate",
+                rule.id
+            ));
+        }
+    }
+    if matches!(
+        impact,
+        SourceImpact::Redownload | SourceImpact::Offline | SourceImpact::Permanent
+    ) && matches!(rule.risk, SourceRisk::Safe)
+    {
+        return Err(format!(
+            "declarative rule {} declares impact {impact_name} but is marked safe",
+            rule.id
+        ));
+    }
+    Ok(())
+}
+
+/// True when every path allowed through the matcher must also satisfy an age
+/// gate of at least `minimum_days`. `AnyOf` requires every branch to keep the
+/// gate; `Not` never proves an age requirement.
+fn matcher_has_age_gate(matcher: &DeclarativeMatcherSource, minimum_days: u64) -> bool {
+    match matcher {
+        DeclarativeMatcherSource::OlderThan { days } => *days >= minimum_days,
+        DeclarativeMatcherSource::AllOf { items } => items
+            .iter()
+            .any(|item| matcher_has_age_gate(item, minimum_days)),
+        DeclarativeMatcherSource::AnyOf { items } => !items.is_empty()
+            && items
+                .iter()
+                .all(|item| matcher_has_age_gate(item, minimum_days)),
+        _ => false,
+    }
 }
 
 fn validate_execution_policy(rule: &DeclarativeRuleSource) -> Result<(), String> {
@@ -1080,7 +1172,7 @@ fn validate_matcher(
         ));
     }
     match matcher {
-        DeclarativeMatcherSource::All => Ok(()),
+        DeclarativeMatcherSource::All | DeclarativeMatcherSource::FileOnly => Ok(()),
         DeclarativeMatcherSource::NameEquals { values }
         | DeclarativeMatcherSource::ExtensionIn { values }
         | DeclarativeMatcherSource::PathSegmentIn { values } => {
@@ -1458,6 +1550,75 @@ items = [
         assert!(
             parse_catalog(&[("macos/system/system.download-cleanup.toml", &wrong_rule,)]).is_err()
         );
+    }
+
+    #[test]
+    fn impact_policy_requires_age_gated_safe_rules_for_unnoticeable_cleanup() {
+        let base = fixture_source(
+            "fixture.rule",
+            "windows",
+            "${local_app_data}/Example/Cache",
+            "verified",
+            r#"kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "extensionIn", values = ["log"] },
+  { kind = "olderThan", days = 30 },
+]"#,
+        );
+        let unnoticeable = base
+            .replace(r#"default_selected = false"#, "impact = \"unnoticeable\"\ndefault_selected = true");
+        assert!(parse_catalog(&[("windows/system/fixture.rule.toml", &unnoticeable)]).is_ok());
+
+        // Unnoticeable without an age gate must be rejected.
+        let no_age = unnoticeable.replace(
+            r#"  { kind = "olderThan", days = 30 },"#,
+            r#"  { kind = "maxDepth", depth = 1 },"#,
+        );
+        assert!(parse_catalog(&[("windows/system/fixture.rule.toml", &no_age)]).is_err());
+
+        // A short retention window is not enough for unnoticeable cleanup.
+        let short_age = unnoticeable.replace("days = 30", "days = 3");
+        assert!(parse_catalog(&[("windows/system/fixture.rule.toml", &short_age)]).is_err());
+
+        // Default selection is reserved for unnoticeable rules.
+        let rebuild_default = base.replace(r#"default_selected = false"#, "impact = \"rebuild\"\ndefault_selected = true");
+        assert!(parse_catalog(&[("windows/system/fixture.rule.toml", &rebuild_default)]).is_err());
+
+        // Destructive impacts cannot be marked safe.
+        let permanent_safe = base.replace(r#"risk = "safe""#, r#"risk = "safe"\nimpact = "permanent""#);
+        assert!(parse_catalog(&[("windows/system/fixture.rule.toml", &permanent_safe)]).is_err());
+        let permanent_recoverable = base
+            .replace(r#"risk = "safe""#, "risk = \"recoverable\"")
+            .replace(r#"default_selected = false"#, "impact = \"permanent\"\ndefault_selected = false");
+        assert!(
+            parse_catalog(&[("windows/system/fixture.rule.toml", &permanent_recoverable)]).is_ok()
+        );
+    }
+
+    #[test]
+    fn windows_legacy_rules_may_declare_protected_roots_but_core_filters_them() {
+        // Source parsing keeps historical rules intact; declarative_catalog
+        // removes roots below %SystemRoot% / %ProgramFiles% so a protected
+        // directory can never become a scan root, a measured byte or an
+        // execution target. The filtering itself is covered in rules::tests.
+        for template in [
+            "${system_root}/Temp/cache",
+            "${program_files}/Example/cache",
+        ] {
+            let source = fixture_source(
+                "fixture.rule",
+                "windows",
+                template,
+                "verified",
+                r#"kind = "extensionIn"
+values = ["log"]"#,
+            );
+            assert!(
+                parse_catalog(&[("windows/system/fixture.rule.toml", &source)]).is_ok(),
+                "{template} should parse so the rule can be retained and filtered later"
+            );
+        }
     }
 
     #[test]
