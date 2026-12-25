@@ -23,7 +23,7 @@ test('impact labels and tiers stay consistent with the backend contract', () => 
   assert.equal(tierOfImpact('permanent'), 3);
 });
 
-test('plain select-all never arms permanent deletion', () => {
+test('true select-all arms every impact including permanent deletion', () => {
   const rules = [
     { id: 'a', impact: 'unnoticeable' as const },
     { id: 'b', impact: 'rebuild' as const },
@@ -33,8 +33,9 @@ test('plain select-all never arms permanent deletion', () => {
   ];
   assert.deepEqual(
     eligibleForSelectAll(rules).map(rule => rule.id),
-    ['a', 'b', 'c', 'd']
+    ['a', 'b', 'c', 'd', 'e']
   );
+  assert.notEqual(eligibleForSelectAll(rules), rules);
 });
 
 test('risk confirmation covers every deep-clean impact but not rebuilds', () => {

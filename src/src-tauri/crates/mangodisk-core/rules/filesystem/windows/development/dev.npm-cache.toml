@@ -1,10 +1,10 @@
 id = "dev.npm-cache"
 schema_version = 3
-rule_version = 2
-impact = "redownload"
+rule_version = 3
 platform = "windows"
 category = "development"
 risk = "recoverable"
+impact = "redownload"
 default_selected = false
 required_stopped_processes = []
 
@@ -22,7 +22,10 @@ template = "${local_app_data}/npm-cache"
 template = "${local_app_data}/npm/cache"
 
 [matcher]
-kind = "all"
+kind = "allOf"
+items = [
+  { kind = "not", item = { kind = "pathSegmentIn", values = ["_logs"] } },
+]
 
 [execution]
 kind = "deleteMatchingContents"
@@ -30,7 +33,10 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "npm documents its configured cache as self-healing downloaded package data that can be integrity-checked or cleaned; npm configuration, credentials, global packages, and project manifests remain outside the roots"
-verified_at = "2026-07-18"
+evidence = "npm documents %LocalAppData%/npm-cache as self-healing package data; _logs is excluded and handled by dev.npm-diagnostic-logs. Package tarballs (_cacache) and npx caches are redownloadable; config and credentials stay outside."
+verified_at = "2026-12-25"
 verified_platform = "windows"
-references = ["https://docs.npmjs.com/cli/cache/"]
+references = [
+  "https://docs.npmjs.org/cli/v12/using-npm/logging",
+  "https://docs.npmjs.com/cli/v11/configuring-npm/folders",
+]

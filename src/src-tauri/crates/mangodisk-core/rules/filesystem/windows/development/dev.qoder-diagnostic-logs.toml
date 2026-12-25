@@ -1,0 +1,42 @@
+id = "dev.qoder-diagnostic-logs"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "development"
+risk = "safe"
+impact = "unnoticeable"
+default_selected = true
+recommended_selected = true
+required_stopped_processes = []
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${roaming_app_data}/com.qoder.app.stable/logs"
+
+[[roots]]
+template = "${roaming_app_data}/com.qodercn.app.stable/logs"
+
+[matcher]
+kind = "allOf"
+items = [
+  { kind = "fileOnly" },
+  { kind = "extensionIn", values = ["log"] },
+  { kind = "olderThan", days = 30 },
+  { kind = "maxDepth", depth = 4 },
+]
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = false
+
+[verification]
+lifecycle = "verified"
+evidence = "Local Qoder and Qoder CN data live in %APPDATA%/com.qoder.app.stable and com.qodercn.app.stable with logs holding main.log and renderer.log. Matches only .log files over 30 days; sqlite DBs, auth and updates stay out."
+verified_at = "2026-12-25"
+verified_platform = "windows"
+references = [
+  "https://qoder.com/",
+  "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md",
+]

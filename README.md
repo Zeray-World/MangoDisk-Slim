@@ -14,7 +14,7 @@
 > ## ⚠️ This is a derivative work, not an original project
 >
 > This project is based on **[harry0703/MangoDisk](https://github.com/harry0703/MangoDisk)** by harry0703, licensed GPL-3.0.
-> I removed most of the functionality and rebuilt the UI. The cleanup engine is the upstream Rust code with small reliability fixes. After the 2026-12-22 security refactor the Windows catalog ships **373 declarative rules** classified into three tiers: **75 unnoticeable** (default-selected, 30-day retention), **117 rebuild**, and **181 deep-clean** (explicit risk confirmation). The legacy 253 `cc.*` rules were retired in the first pass and then restored at the user's request with tier-specific safeguards (49 tier-1 logs with a 30-day gate, 50 tier-2 caches, 154 tier-3 deep items; 37 rules whose roots are system-protected remain documented but are filtered out before scanning). See `交付报告/` for the full audit.
+> I removed most of the functionality and rebuilt the UI. The cleanup engine is the upstream Rust code with small reliability fixes. After the **2026-12-25 low-cost rules pass**, the Windows catalog ships **326 active declarative rules** classified into three tiers: **66 unnoticeable** (default-selected, `fileOnly` + 7–30 day retention), **116 rebuild**, and **144 deep-clean** (`redownload` / `offline` / `permanent`, explicit risk confirmation). Of the 253 legacy `cc.*` rules, **199 remain active** (all tier-1 entries tightened with `fileOnly` and depth limits, 11 non-log artifact rules demoted to tier 3) and **54 useless rules were retired to backup** (`旧版本备份/2026-12-25-无效与停用规则备份/`): 37 never-scanned protected-root rules, discontinued software (AIM, Picasa, Zune, Yahoo/ooVoo 等), and rules with unsafe targets such as WebCache ESE transaction logs. Seven low-cost rules were added after path/cost verification (Trae cache & logs, Qoder logs, QQ Browser cache, Cent Browser cache, npm & Gradle logs). "全选本页" is now a true select-all (selects permanent items too, still gated by the pre-clean risk confirmation). See `交付报告/` for the full audit.
 >
 > As required by GPL-3.0: the full source is provided here, the original author's attribution is preserved, and it is distributed under GPL-3.0 as well.
 > **Thanks to harry0703 for the excellent original work.**
@@ -22,6 +22,8 @@
 ---
 
 ## What's new in this release
+
+- **低代价清理扩充 + 规则精简 + 真全选（2026-12-25）** — 按“用户会直接全选删掉”的前提验证候选规则：新增 **7 条低代价规则**（Trae / Trae CN 渲染缓存与 30 天日志、Qoder / Qoder CN 30 天日志、QQ 浏览器与百分浏览器缓存、npm `_logs` 与 Gradle `daemon` 30 天日志）；淘汰 **54 条无效规则并完整备份**（37 条永不扫描的系统保护根死规则、停服软件条目，以及会误伤 WebCache 事务日志的 `cc.windows-log-files-6` 等）；所有一级无感规则强制 `fileOnly` 与深度上限，11 条匹配 `*.dmp`/`*.xml`/`*.pkg` 的非纯日志项降为三级；`dev.npm-cache` 排除 `_logs`、`dev.gradle-cache` 剥离 `daemon` 避免与日志项重叠；**「全选本页」改为真全选**（含永久删除项，执行前仍有风险确认弹窗，保守用户可点「仅选无感项」）。正式规则总数 **326 条**（一级 66 / 二级 116 / 三级 144）。
 
 - **清理规则安全性重构 + 旧规则恢复分级（2026-12-22）** — 修复 Deno 本地数据误删、崩溃转储无期限全删、TEMP/TMP 环境变量异常、WER 队列被清空、开发工具私有构件风险；新增三级清理（无感 / 常规 / 深度）、执行前风险确认、全选保护、自定义规则过滤项，以及 24 条保留 30 天的历史诊断日志规则（WinGet、PowerToys、VS Code/Cursor/Windsurf/VSCodium、微信、企业微信、QQ、腾讯会议、WPS、Discord、Zoom、OBS、网易云音乐、Codex 桌面端、Epic 等）。随后按用户要求把第一轮停用的 253 条旧 `cc.*` 规则与 2 条旧规则加回并分级：最终 **373 条**（一级无感 75 / 二级常规 117 / 三级深度 181），恢复项分别追加 30 天保留期或归入需确认的三级，系统受保护根目录在扫描前过滤。详见 [CHANGELOG.md](CHANGELOG.md) 与 `交付报告/`。
 - **清理能力优化（2026-12-21）** — Electron 更新缓存规则扩展至 **Qoder、Qoder CN、LM Studio 与 WorkBuddy AI**（并保留原有 GoWhisper / WeFlow / GitMind），仍复用同一条规则、不新增重复项。只清理已下载的更新安装包与失败尝试记录，不动应用本体与用户数据。对于从未运行过本应用的重度开发者电脑，一次扫描预计可清理 **数 GB 至十几 GB** 空间（视已安装应用与缓存积累而定）。
@@ -47,7 +49,7 @@ Widens automatically after scanning: categories with sizes on the left, a checka
 
 ![Tiered cleanup list](4.png)
 
-Results are classified into three tiers — **一级 · 无感清理** / **二级 · 常规清理** / **三级 · 深度清理** — with a tier filter and quick actions (`仅选无感项`, `选择常规项`, `全选本页`, which never ticks permanent-deletion items). Every row carries an impact chip: 无感 / 需重建 / 需要重新下载 / 可能影响离线使用 / 永久删除, plus 需关闭应用 or 需管理员 when relevant.
+Results are classified into three tiers — **一级 · 无感清理** / **二级 · 常规清理** / **三级 · 深度清理** — with a tier filter and quick actions (`仅选无感项`, `选择常规项`, `全选本页` — true select-all, which ticks every selectable item on the current list including permanent-deletion items, gated by the pre-clean risk confirmation). Every row carries an impact chip: 无感 / 需重建 / 需要重新下载 / 可能影响离线使用 / 永久删除, plus 需关闭应用 or 需管理员 when relevant.
 
 ![Risk confirmation](5.png)
 
@@ -79,7 +81,7 @@ So this version:
 | Frontend bundle | several MB | ~450 KB |
 | Languages | 11 | Simplified Chinese only |
 | Cleanup engine | Rust | upstream Rust + reliability fixes |
-| Cleanup rules | 99 Windows rules | **373 Windows rules** (94 retained/refactored + 24 new + 255 legacy restored and tiered: 75 unnoticeable / 117 rebuild / 181 deep) |
+| Cleanup rules | 99 Windows rules | **326 active Windows rules** (66 unnoticeable / 116 rebuild / 144 deep; 54 legacy `cc.*` useless rules retired to backup) |
 | Blocking-app handling | external flow | in-app checklist, per-app opt-out |
 | Tray / floating window / auto-update | yes | no |
 
@@ -146,7 +148,7 @@ Not necessarily. Two situations look like a hang:
 
 - **Closing apps is always explicit and reversible per app.** All affected apps are ticked by default in the checklist; untick an app you want to keep and its rules are skipped for this run. Files that remain locked for other reasons are skipped and reported on the completion page rather than causing an error
 - **File cleanup only.** Registry cleaning, browser cookies/history/passwords, session data, cloud placeholders, and special/registry/script cleaners are intentionally not ported; the added rules only target cache, log, temporary, crash-dump and diagnostic files
-- **The Recycle Bin carries a "需重建" (needs rebuild) tag.** That wording is accurate for build caches but misleading for the bin — deleting it is permanent, nothing rebuilds
+- **「全选本页」是真全选，会连永久删除项一起勾上。** 回收站、旧 Windows 安装、崩溃转储、归档会话等标为「永久删除」，执行前会统一弹出风险确认汇总；想只清无负担项请点「仅选无感项」
 - **Windows only.** The original supports macOS and Linux; only Windows was built and tested here
 - **The UI is Simplified Chinese only**, with no localization layer
 

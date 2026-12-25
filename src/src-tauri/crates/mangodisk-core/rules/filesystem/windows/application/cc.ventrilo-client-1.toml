@@ -1,11 +1,10 @@
-# Additional cleanup rule for MangoDisk.
 id = "cc.ventrilo-client-1"
 schema_version = 3
-rule_version = 2
-impact = "permanent"
+rule_version = 3
 platform = "windows"
 category = "application"
 risk = "recoverable"
+impact = "permanent"
 default_selected = false
 recommended_selected = false
 required_stopped_processes = []
@@ -19,6 +18,7 @@ template = "${roaming_app_data}/Ventrilo"
 [matcher]
 kind = "allOf"
 items = [
+  { kind = "fileOnly" },
   { kind = "nameGlob", values = ["ventrilo.log"] },
   { kind = "maxDepth", depth = 1 },
   { kind = "olderThan", days = 30 },
@@ -33,3 +33,5 @@ lifecycle = "verified"
 evidence = "Restored legacy rule classified as tier-3 deep cleanup: original target restored; broad file matches require files older than 30 days; explicit risk confirmation is required before execution."
 verified_at = "2026-12-22"
 verified_platform = "windows"
+references = [
+]

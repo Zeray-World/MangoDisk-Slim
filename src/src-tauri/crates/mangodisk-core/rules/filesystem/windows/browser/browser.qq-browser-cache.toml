@@ -1,0 +1,62 @@
+id = "browser.qq-browser-cache"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "browser"
+risk = "safe"
+impact = "rebuild"
+default_selected = false
+recommended_selected = true
+required_stopped_processes = ["QQBrowser.exe"]
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${local_app_data}/Tencent/QQBrowser/User Data/ShaderCache"
+
+[[roots]]
+template = "${local_app_data}/Tencent/QQBrowser/User Data/GrShaderCache"
+
+[[roots]]
+template = "${local_app_data}/Tencent/QQBrowser/User Data/GraphiteDawnCache"
+
+[[roots]]
+template = "${local_app_data}/Tencent/QQBrowser/User Data/GPUPersistentCache"
+
+[[roots]]
+template = "${local_app_data}/Tencent/QQBrowser/User Data/DawnGraphiteCache"
+
+[[roots]]
+template = "${local_app_data}/Tencent/QQBrowser/User Data/DawnWebGPUCache"
+
+[[roots]]
+template = "${local_app_data}/Tencent/QQBrowser/User Data/component_crx_cache"
+
+[[roots]]
+template = "${local_app_data}/Tencent/QQBrowser/User Data/extensions_crx_cache"
+
+[[roots]]
+template = "${local_app_data}/Tencent/QQBrowser/User Data"
+kind = "childDirectories"
+child_names = ["Default", "Guest Profile", "System Profile"]
+child_prefixes = ["Profile "]
+suffixes = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "GraphiteDawnCache", "Media Cache"]
+
+[matcher]
+kind = "all"
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = true
+
+[verification]
+lifecycle = "verified"
+evidence = "Tencent official community documents %localappdata%/Tencent/QQBrowser/User Data as QQ Browser profile dir. Uses only Chromium render, shader, media and CRX cache leaves; cookies, history and site storage stay out."
+verified_at = "2026-12-25"
+verified_platform = "windows"
+references = [
+  "https://txc.qq.com/products/99777/post/174260599615638636",
+  "https://bbs.browser.qq.com/thread-218590-1-1.html",
+  "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md",
+]

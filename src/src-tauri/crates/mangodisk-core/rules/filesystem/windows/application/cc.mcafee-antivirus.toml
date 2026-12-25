@@ -1,11 +1,10 @@
-# Additional cleanup rule for MangoDisk.
 id = "cc.mcafee-antivirus"
 schema_version = 3
-rule_version = 2
-impact = "unnoticeable"
+rule_version = 3
 platform = "windows"
 category = "application"
 risk = "safe"
+impact = "unnoticeable"
 default_selected = true
 recommended_selected = true
 required_stopped_processes = []
@@ -19,8 +18,10 @@ template = "${program_data}/McAfee/MCLOGS"
 [matcher]
 kind = "allOf"
 items = [
+  { kind = "fileOnly" },
   { kind = "nameGlob", values = ["*.log"] },
   { kind = "olderThan", days = 30 },
+  { kind = "maxDepth", depth = 3 },
 ]
 
 [execution]
@@ -30,5 +31,7 @@ requires_app_close = false
 [verification]
 lifecycle = "verified"
 evidence = "Restored legacy rule classified as tier-1 historical diagnostics: original root and file-name gate kept, plus a 30-day retention gate added during safety review."
-verified_at = "2026-12-22"
+verified_at = "2026-12-25"
 verified_platform = "windows"
+references = [
+]

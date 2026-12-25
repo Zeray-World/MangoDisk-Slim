@@ -357,8 +357,8 @@ function toggleRule(ruleId: string): void {
   selected.value = next;
 }
 
-function selectMany(ruleIds: string[], value: boolean): void {
-  const next = new Set(selected.value);
+function selectMany(ruleIds: string[], value: boolean, replace = false): void {
+  const next = replace ? new Set<string>() : new Set(selected.value);
   for (const ruleId of ruleIds) {
     if (value) next.add(ruleId);
     else next.delete(ruleId);

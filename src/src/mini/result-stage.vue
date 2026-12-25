@@ -21,7 +21,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   toggle: [ruleId: string];
-  selectMany: [ruleIds: string[], selected: boolean];
+  selectMany: [ruleIds: string[], selected: boolean, replace?: boolean];
   clean: [];
   rescan: [];
 }>();
@@ -112,9 +112,9 @@ const selectableListed = computed(() =>
   listedRules.value.filter(rule => rule.selectable && !lockedByAdmin(rule))
 );
 /**
- * Plain "select all" never arms irreversible items. Recoverable items that
- * need re-download or affect offline use trigger the risk confirmation before
- * execution, while permanent deletion must be ticked one by one.
+ * True select-all arms every selectable rule on the current list (including
+ * permanent deletion). Risky impacts are summarized in the pre-clean
+ * confirmation dialog; "仅选无感项" remains the cautious one-click option.
  */
 const selectAllEligible = computed(() => eligibleForSelectAll(selectableListed.value));
 const allListedSelected = computed(
@@ -146,6 +146,12 @@ function toggleSelectAll() {
 }
 
 function selectTier(tier: 1 | 2) {
+  // “仅选无感项”：替换当前勾选且不受当前等级筛选影响，确保只留下无感项。
+  if (tier === 1) {
+    const ids = rulesInTier(selectableNowRules.value, 1).map(rule => rule.ruleId);
+    emit('selectMany', ids, true, true);
+    return;
+  }
   const ids = rulesInTier(selectableListed.value, tier).map(rule => rule.ruleId);
   if (ids.length) emit('selectMany', ids, true);
 }
@@ -203,7 +209,7 @@ function groupLabel(groupId: string): string {
         <div class="summary-actions">
           <button class="link" :disabled="busy" title="只勾选无感清理项" @click="selectTier(1)">仅选无感项</button>
           <button class="link" :disabled="busy" title="勾选需要重建的常规清理项" @click="selectTier(2)">选择常规项</button>
-          <button class="link" :disabled="busy" title="不会自动勾选永久删除项" @click="toggleSelectAll()">
+          <button class="link" :disabled="busy" title="勾选本页全部可清理项（含永久删除项，执行前需确认）" @click="toggleSelectAll()">
             {{ allListedSelected ? '取消全选' : '全选本页' }}
           </button>
           <button class="link" :disabled="busy" @click="emit('rescan')">重新扫描</button>

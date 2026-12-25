@@ -90,7 +90,7 @@ fn execute(plan: &ScanPlan, dry_run: bool, processes: &ProcessSnapshot) -> Clean
 #[test]
 fn brave_origin_cache_cleanup_preserves_profiles_and_regular_brave() {
     let _lock = crate::shared::operation::test_operation_lock();
-    for platform in [SourcePlatform::Windows, SourcePlatform::Macos] {
+    for platform in [SourcePlatform::Windows] {
         let sandbox = tempfile::tempdir().unwrap();
         let base = match platform {
             SourcePlatform::Windows => sandbox.path().to_path_buf(),
@@ -202,7 +202,7 @@ fn brave_origin_cache_cleanup_preserves_profiles_and_regular_brave() {
 #[test]
 fn brave_origin_running_browser_blocks_cleanup() {
     let _lock = crate::shared::operation::test_operation_lock();
-    for platform in [SourcePlatform::Windows, SourcePlatform::Macos] {
+    for platform in [SourcePlatform::Windows] {
         let sandbox = tempfile::tempdir().unwrap();
         let cache = sandbox.path().join(if platform == SourcePlatform::Windows {
             "BraveSoftware/Brave-Origin/User Data/Default/Cache/payload.bin"
@@ -238,7 +238,7 @@ fn brave_origin_running_browser_blocks_cleanup() {
 #[test]
 fn brave_origin_without_cache_keeps_durable_state_outside_roots() {
     let _lock = crate::shared::operation::test_operation_lock();
-    for platform in [SourcePlatform::Windows, SourcePlatform::Macos] {
+    for platform in [SourcePlatform::Windows] {
         let sandbox = tempfile::tempdir().unwrap();
         let state = sandbox.path().join(if platform == SourcePlatform::Windows {
             "BraveSoftware/Brave-Origin/User Data/Default/Bookmarks"

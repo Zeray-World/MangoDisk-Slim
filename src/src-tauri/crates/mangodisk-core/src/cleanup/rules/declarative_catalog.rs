@@ -556,26 +556,6 @@ mod tests {
     }
 
     #[test]
-    fn brave_origin_macos_cache_has_its_own_profile_roots() {
-        let parsed = parse_catalog(EMBEDDED_DECLARATIVE_RULE_SOURCES).unwrap();
-        let rule = parsed
-            .iter()
-            .find(|parsed| {
-                parsed.rule.id == "browser.brave-origin-cache"
-                    && parsed.rule.platform == SourcePlatform::Macos
-            })
-            .expect("standalone Brave Origin must have a macOS cache rule");
-        assert!(rule.rule.roots.iter().all(|root| {
-            root.template.contains("/BraveSoftware/Brave-Origin")
-                && !root.template.contains("Brave-Browser")
-        }));
-        assert!(rule
-            .rule
-            .required_stopped_processes
-            .contains(&"Brave Origin".to_string()));
-    }
-
-    #[test]
     fn brave_origin_windows_cache_has_its_own_profile_roots() {
         let parsed = parse_catalog(EMBEDDED_DECLARATIVE_RULE_SOURCES)
             .expect("embedded rules must pass runtime validation");
@@ -602,18 +582,19 @@ mod tests {
         let rules = parsed
             .iter()
             .filter(|parsed| {
-                matches!(
-                    parsed.rule.id.as_str(),
-                    "browser.chrome-offline-cache" | "browser.edge-offline-cache"
-                )
+                parsed.rule.platform == SourcePlatform::Windows
+                    && matches!(
+                        parsed.rule.id.as_str(),
+                        "browser.chrome-offline-cache" | "browser.edge-offline-cache"
+                    )
             })
             .collect::<Vec<_>>();
 
         // Chrome and Edge store registration metadata separately from the
         // referenced scripts. Deleting ScriptCache alone leaves a valid-looking
-        // registration whose background worker cannot start, so every platform
-        // variant must keep that directory outside the cleanup boundary.
-        assert_eq!(rules.len(), 4);
+        // registration whose background worker cannot start, so the Windows
+        // variants must keep that directory outside the cleanup boundary.
+        assert_eq!(rules.len(), 2);
         for parsed in rules {
             let suffixes = parsed
                 .rule
@@ -638,24 +619,32 @@ mod tests {
     fn notion_and_claude_code_rules_keep_narrow_cross_platform_boundaries() {
         let parsed = parse_catalog(EMBEDDED_DECLARATIVE_RULE_SOURCES)
             .expect("embedded rules must pass runtime validation");
+        // Windows-only slim build: non-Windows declarative rules are not shipped.
         let notion = parsed
             .iter()
-            .filter(|entry| entry.rule.id == "app.notion-service-worker-cache")
+            .filter(|entry| {
+                entry.rule.id == "app.notion-service-worker-cache"
+                    && entry.rule.platform == SourcePlatform::Windows
+            })
             .collect::<Vec<_>>();
         let claude = parsed
             .iter()
-            .filter(|entry| entry.rule.id == "ai.claude-code-cache")
+            .filter(|entry| {
+                entry.rule.id == "ai.claude-code-cache"
+                    && entry.rule.platform == SourcePlatform::Windows
+            })
             .collect::<Vec<_>>();
 
-        assert_eq!(notion.len(), 2, "Notion must cover macOS and Windows");
-        assert_eq!(claude.len(), 2, "Claude Code must cover macOS and Windows");
+        assert_eq!(notion.len(), 1, "Notion must cover Windows");
+        assert_eq!(claude.len(), 1, "Claude Code must cover Windows");
 
         for entry in notion {
             let rule = &entry.rule;
             let (template, process) = match rule.platform {
-                SourcePlatform::Macos => ("${application_support}/Notion/Partitions", "Notion"),
                 SourcePlatform::Windows => ("${roaming_app_data}/Notion/Partitions", "Notion.exe"),
-                SourcePlatform::Linux => panic!("Notion has no verified Linux cleanup rule"),
+                SourcePlatform::Macos | SourcePlatform::Linux => {
+                    panic!("unexpected non-Windows Notion rule in Windows catalog")
+                }
             };
             assert_eq!(rule.risk, SourceRisk::Recoverable);
             assert!(!rule.default_selected);
@@ -932,5 +921,73 @@ mod tests {
         assert!(roots.iter().all(|root| !root.starts_with(&shader_cache)));
 
         fs::remove_dir_all(fixture).expect("Teams WebView2 cache fixture must be removed");
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn unnoticeable_rules_match_only_bounded_files() {
+        use crate::cleanup::rules::models::MatcherSpec;
+
+        fn has_file_only(matcher: &MatcherSpec) -> bool {
+            match matcher {
+                MatcherSpec::FileOnly => true,
+                MatcherSpec::AllOf(items) => items.iter().any(has_file_only),
+                _ => false,
+            }
+        }
+
+        fn has_bounded_depth(matcher: &MatcherSpec) -> bool {
+            match matcher {
+                MatcherSpec::MaxDepth(depth) => *depth <= 8,
+                MatcherSpec::AllOf(items) => items.iter().any(has_bounded_depth),
+                _ => false,
+            }
+        }
+
+        let specs = load_current_platform().expect("embedded rules must load");
+        // All unnoticeable rules must match files only. Legacy cc.* rules also
+        // require a bounded maxDepth, while curated WER/Temp roots may recurse.
+        let violations = specs
+            .iter()
+            .filter(|rule| rule.impact == crate::cleanup::CleanupImpact::Unnoticeable)
+            .filter(|rule| {
+                !has_file_only(&rule.matcher)
+                    || (rule.id.starts_with("cc.") && !has_bounded_depth(&rule.matcher))
+            })
+            .map(|rule| rule.id.as_str())
+            .collect::<Vec<_>>();
+        assert!(
+            violations.is_empty(),
+            "unnoticeable rules must use fileOnly and bounded depth: {violations:?}"
+        );
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn retired_and_new_log_rules_keep_catalog_consistent() {
+        let specs = load_current_platform().expect("embedded rules must load");
+        let ids = specs
+            .iter()
+            .map(|rule| rule.id.as_str())
+            .collect::<std::collections::HashSet<_>>();
+        for retired in [
+            "cc.windows-log-files-6",
+            "cc.memory-dumps-1",
+            "cc.daemon-tools-2",
+            "cc.aol-instant-messenger-1",
+        ] {
+            assert!(!ids.contains(retired), "retired rule still active: {retired}");
+        }
+        for added in [
+            "dev.trae-cache",
+            "dev.trae-diagnostic-logs",
+            "dev.qoder-diagnostic-logs",
+            "dev.npm-diagnostic-logs",
+            "dev.gradle-diagnostic-logs",
+            "browser.qq-browser-cache",
+            "browser.cent-browser-cache",
+        ] {
+            assert!(ids.contains(added), "expected rule missing: {added}");
+        }
     }
 }

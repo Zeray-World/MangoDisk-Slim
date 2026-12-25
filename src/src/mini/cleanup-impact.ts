@@ -41,12 +41,13 @@ export function tierOfImpact(impact: CleanupImpact): CleanupTier {
 }
 
 /**
- * Plain "select all" never arms irreversible items. Recoverable items that
- * need a re-download or affect offline use remain eligible because the risk
- * confirmation step still runs before execution.
+ * True select-all ("全选本页") arms every selectable rule passed by the caller,
+ * including redownload, offline and permanent impacts. Execution still passes
+ * through the risk confirmation dialog before anything is deleted; users who
+ * want a cautious subset can use "仅选无感项" (tier 1).
  */
 export function eligibleForSelectAll<T extends { impact: CleanupImpact }>(rules: T[]): T[] {
-  return rules.filter(rule => rule.impact !== 'permanent');
+  return [...rules];
 }
 
 /** Quick-select helpers for the two upper tiers ("仅选无感项" / "常规项"). */

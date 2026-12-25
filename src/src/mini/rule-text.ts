@@ -14,6 +14,41 @@ export const CLEANUP_CATEGORY_TEXT: Record<string, string> = {
 export interface CleanupRuleText { name: string; description: string; impact: string; }
 
 export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
+  "dev.gradle-diagnostic-logs": {
+    "name": "Gradle 历史守护进程日志",
+    "description": "Gradle 用户目录 daemon 子目录中超过 30 天的 .log 日志（Gradle 官方默认本身也每 14 天自动清理旧日志）",
+    "impact": "仅删除 30 天前的守护进程日志，不影响依赖缓存、构建配置与项目文件；仅损失过期排障日志。"
+  },
+  "dev.npm-diagnostic-logs": {
+    "name": "npm 历史日志",
+    "description": "npm 默认缓存目录 _logs 中超过 30 天的 .log 调试日志（不含 -timing.json 计时文件）",
+    "impact": "仅删除 30 天前的纯日志文件，不影响 npm 包缓存、登录配置与项目依赖；仅损失过期排障日志。"
+  },
+  "browser.cent-browser-cache": {
+    "name": "百分浏览器缓存",
+    "description": "百分浏览器（Cent Browser）默认及各 Profile 的网页、代码与 GPU 缓存",
+    "impact": "只删除可自动重建的浏览缓存，不删除 Cookie、登录状态、历史、收藏夹或网站本地存储；浏览器未关闭时锁定文件自动跳过。"
+  },
+  "browser.qq-browser-cache": {
+    "name": "QQ 浏览器缓存",
+    "description": "QQ 浏览器默认及各 Profile 的网页、代码与 GPU 缓存（需关闭 QQBrowser）",
+    "impact": "只删除可自动重建的浏览缓存，不删除 Cookie、登录状态、浏览历史、收藏夹、密码或网站本地存储。"
+  },
+  "dev.qoder-diagnostic-logs": {
+    "name": "Qoder 历史运行日志",
+    "description": "Qoder 与 Qoder CN 日志目录中超过 30 天的 .log 运行日志",
+    "impact": "只清理 logs 子目录内 30 天前的 .log 日志，不触碰数据库、账号凭据、对话资产、设置与更新包。"
+  },
+  "dev.trae-diagnostic-logs": {
+    "name": "Trae 历史运行日志",
+    "description": "Trae 与 Trae CN 的 logs 目录中超过 30 天的 .log 与 .alaudalog 运行日志",
+    "impact": "只清理 30 天前的历史运行日志，不影响对话记录、代码索引、设置与插件；可能损失过期排障信息。"
+  },
+  "dev.trae-cache": {
+    "name": "Trae 编辑器渲染缓存",
+    "description": "Trae 与 Trae CN 的网页渲染、代码与显卡着色器缓存（纯缓存子目录）",
+    "impact": "不删除对话记录（含加密对话库 ModularData）、项目索引、设置、插件、账号数据或日志；首次启动部分界面重建缓存略慢，需关闭 Trae 后清理。"
+  },
   "ai.claude-code-cache": {
     "name": "Claude Code 更新说明缓存",
     "description": "Claude Code 下载的更新说明缓存",
@@ -29,75 +64,20 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "Adobe 创意应用生成的媒体分析和预览缓存",
     "impact": "不会删除项目素材或预设；下次打开项目可能需要重新分析媒体。"
   },
-  "app.apple-mail-cache": {
-    "name": "Apple 邮件缓存",
-    "description": "邮件应用生成的临时缓存",
-    "impact": "邮件、附件和账户设置会保留；关闭邮件后清理。"
-  },
-  "app.baidu-netdisk-rendering-cache": {
-    "name": "百度网盘渲染缓存",
-    "description": "百度网盘界面生成的可重建网页、代码、GPU 与着色器缓存",
-    "impact": "不会删除网盘文件、账号与传输数据库、同步状态、设置或浏览器存储；关闭百度网盘后清理。"
-  },
   "app.battlenet-cache": {
     "name": "Battle.net 缓存",
     "description": "Battle.net 使用的启动器下载内容、Blizzard 临时文件和界面渲染缓存",
     "impact": "需要关闭 Battle.net 和 Agent；账户、浏览器会话、启动器设置、已安装游戏、下载和补丁状态会保留，界面内容之后可能重新下载。"
   },
-  "app.blender-cache": {
-    "name": "Blender 预览缓存",
-    "description": "Blender 生成的缩略图和渲染预览",
-    "impact": "项目文件和已保存的渲染图会保留；关闭 Blender 后清理。"
-  },
-  "app.cargo-cache": {
-    "name": "Cargo 下载缓存",
-    "description": "Cargo 下载的 crate 源码和 Git 仓库缓存",
-    "impact": "工具链和项目会保留；后续构建可能重新下载。"
-  },
   "app.chatgpt-cache": {
-    "name": "ChatGPT / Codex 桌面端渲染缓存",
-    "description": "Codex 桌面端 WebView 的渲染、GPU、Service Worker 等缓存（日志已拆分）",
-    "impact": "不包含日志、对话、项目与登录凭据；需关闭应用后清理，缓存会在下次启动时重建。"
-  },
-  "app.chrome-cache": {
-    "name": "Chrome 渲染缓存",
-    "description": "Chrome 生成的网页和图形渲染缓存",
-    "impact": "书签、密码和浏览记录会保留；关闭 Chrome 后清理。"
-  },
-  "app.clash-verge-diagnostic-cache": {
-    "name": "Clash Verge 诊断日志",
-    "description": "Clash Verge 生成的诊断日志数据",
-    "impact": "不会删除订阅配置、代理设置、运行组件、GeoIP 数据或浏览器存储；关闭 Clash Verge 后清理。"
-  },
-  "app.claude-cache": {
-    "name": "Claude 应用缓存",
-    "description": "Claude Desktop 生成的可重建网页、代码、GPU、着色器、字典与分区缓存",
-    "impact": "不会删除会话、凭据、本地 Agent 工作、配置、浏览器存储、日志或扩展；关闭 Claude 后清理。"
-  },
-  "app.codex-diagnostic-cache": {
-    "name": "较早的 Codex 崩溃报告",
-    "description": "超过 7 天未修改的 Codex 待处理崩溃报告",
-    "impact": "不会删除对话、项目、凭据、设置或近期报告；关闭 Codex 与 ChatGPT 后清理。"
+    "name": "Codex 桌面端渲染缓存",
+    "description": "Codex 桌面端（Microsoft Store 包内 WebView）的渲染、GPU 与扩展包缓存（不含日志；不覆盖独立 ChatGPT 客户端）",
+    "impact": "不包含日志、对话、项目与登录凭据；需关闭 Codex 桌面端后清理，缓存会在下次启动时重建。"
   },
   "app.codex-diagnostic-logs": {
     "name": "Codex 桌面端历史诊断日志",
     "description": "Codex 桌面端 Logs 目录中超过 30 天的 .log 日志",
     "impact": "不影响对话、项目、凭据和用户目录下的 .codex 数据，只损失过期排障信息。"
-  },
-  "app.core-device-cache": {
-    "name": "CoreDevice 设备缓存",
-    "description": "Apple 设备连接服务生成的本地缓存",
-    "impact": "不会删除设备备份；下次连接设备时可能重新建立缓存。"
-  },
-  "app.dingtalk-content-cache": {
-    "name": "钉钉内容缓存",
-    "description": "钉钉标记为可清理的微应用、临时图片、卡片、主题与网页资源缓存",
-    "impact": "不会删除聊天、数据库、下载文件、设置或账号；钉钉重启后可能重新下载部分缓存内容。"
-  },
-  "app.dingtalk-diagnostic-cache": {
-    "name": "钉钉日志与图片缓存",
-    "description": "钉钉的诊断日志和临时图片缓存",
-    "impact": "聊天、下载文件和账号数据会保留；关闭钉钉后清理。"
   },
   "app.discord-cache": {
     "name": "Discord 应用缓存",
@@ -108,11 +88,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "Discord 历史诊断日志",
     "description": "Discord logs 目录中超过 30 天的 .log 日志",
     "impact": "不影响登录令牌、消息缓存与设置，只损失过期排障信息。"
-  },
-  "app.docker-build-cache": {
-    "name": "Docker 构建缓存",
-    "description": "BuildKit 保存的中间构建层缓存",
-    "impact": "运行中的容器和镜像会保留；后续构建可能重新执行。"
   },
   "app.douyin-live-updater-cache": {
     "name": "抖音直播伴侣更新缓存",
@@ -134,11 +109,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "Slack、Teams、Figma、Obsidian、Insomnia、Claude、GitHub Desktop 的渲染、GPU 与字典缓存",
     "impact": "已移除日志与崩溃报告目录；不删除账号、消息、工作区、设置与扩展，需关闭应用后清理。"
   },
-  "app.electron-productivity-cache": {
-    "name": "Electron 应用渲染缓存",
-    "description": "Notion、Obsidian、Insomnia 和 GitHub Desktop 的渲染缓存与日志",
-    "impact": "文档、工作区、登录数据和设置会保留；关闭相关应用后清理。"
-  },
   "app.electron-updater-cache": {
     "name": "Electron 应用更新缓存",
     "description": "GoWhisper、WeFlow、GitMind、Qoder、LM Studio 与 WorkBuddy 保留的已下载更新安装包",
@@ -148,16 +118,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "Epic Games 历史诊断日志",
     "description": "Epic Games Launcher 的 Logs 与 Crashes 中超过 30 天的日志和转储",
     "impact": "不影响已安装游戏、下载、清单与补丁状态，只损失过期排障信息。"
-  },
-  "app.figma-cache": {
-    "name": "Figma 应用缓存",
-    "description": "Figma 桌面应用的网页、脚本和图形渲染缓存",
-    "impact": "不会删除本地草稿或设计文件；关闭 Figma 后清理。"
-  },
-  "app.firefox-cache": {
-    "name": "Firefox 网络缓存",
-    "description": "Firefox 生成的网页和启动缓存",
-    "impact": "书签、密码和浏览记录会保留；关闭 Firefox 后清理。"
   },
   "app.flashvoice-cache": {
     "name": "FlashVoice 缓存",
@@ -169,11 +129,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "Epic Games 与 Ubisoft 启动器的网页缓存（日志与崩溃报告已拆分）",
     "impact": "不影响游戏本体、下载、清单与补丁状态；需关闭启动器后清理。"
   },
-  "app.gimp-cache": {
-    "name": "GIMP 预览缓存",
-    "description": "GIMP 生成的画笔、调色板和图案预览",
-    "impact": "图片和工具设置会保留；关闭 GIMP 后清理。"
-  },
   "app.gitmind-diagnostic-logs": {
     "name": "GitMind 历史诊断日志",
     "description": "GitMind logs 与崩溃报告目录中超过 30 天的日志和转储",
@@ -184,80 +139,10 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "GitMind 的网页、GPU 与 Service Worker 缓存（日志与崩溃报告已拆分）",
     "impact": "不影响思维导图、账号与设置；需关闭 GitMind 后清理。"
   },
-  "app.google-updater-cache": {
-    "name": "Google 更新器缓存",
-    "description": "GoogleUpdater 下载的扩展更新与临时安装缓存",
-    "impact": "不会卸载应用；需要更新时会重新下载对应内容。"
-  },
-  "app.gradle-cache": {
-    "name": "Gradle 构建缓存",
-    "description": "Gradle 生成的转换结果和构建缓存",
-    "impact": "已下载的依赖和项目会保留；后续构建可能重新执行。"
-  },
-  "app.gtk-doc-cache": {
-    "name": "GTK 文档缓存",
-    "description": "GTK-Doc 生成的文档缓存",
-    "impact": "源文件会保留；文档可重新生成。"
-  },
   "app.iqiyi-rendering-cache": {
     "name": "爱奇艺界面缓存",
     "description": "爱奇艺生成的临时界面缓存",
     "impact": "不会删除离线视频、下载记录、账号或设置；关闭爱奇艺后清理。"
-  },
-  "app.iwork-cache": {
-    "name": "iWork 应用缓存",
-    "description": "Pages、Numbers 和 Keynote 生成的临时缓存",
-    "impact": "文档、模板和自动存储内容会保留；关闭相关应用后清理。"
-  },
-  "app.jetbrains-cache": {
-    "name": "JetBrains IDE 缓存",
-    "description": "JetBrains IDE 的索引、网络和构建缓存",
-    "impact": "项目、设置和插件会保留；关闭相关 IDE 后清理。"
-  },
-  "app.lark-renderer-cache": {
-    "name": "飞书渲染缓存",
-    "description": "飞书生成的可重建网页响应、代码、GPU、着色器与 Service Worker 缓存",
-    "impact": "不会删除账号、消息、下载、工作区、浏览器存储或登录状态；关闭飞书后清理。"
-  },
-  "app.lm-studio-cache": {
-    "name": "LM Studio 应用缓存",
-    "description": "LM Studio 在 macOS 标准缓存目录中生成的内容",
-    "impact": "不会删除模型、聊天或旧版数据目录；关闭 LM Studio 后清理。"
-  },
-  "app.lobsterai-update-cache": {
-    "name": "LobsterAI 更新缓存",
-    "description": "LobsterAI 保留的自动更新磁盘映像",
-    "impact": "不会删除技能、集成、本地数据库或设置；移除的更新包可能需要重新下载。"
-  },
-  "app.manus-rendering-cache": {
-    "name": "Manus 渲染缓存",
-    "description": "Manus 生成的可重建网页、代码、GPU、着色器与字典缓存",
-    "impact": "不会删除任务、本地文件、凭据、设置、Cookie 或浏览器存储；关闭 Manus 后清理。"
-  },
-  "app.manus-update-cache": {
-    "name": "Manus 已下载更新",
-    "description": "Manus 缓存的桌面更新安装包与待更新元数据",
-    "impact": "不会删除任务、本地文件、凭据、设置或已安装应用；更新包之后可能需要重新下载。"
-  },
-  "app.maven-cache": {
-    "name": "Maven 旧依赖缓存",
-    "description": "Maven 本地仓库中长期未使用的依赖",
-    "impact": "项目和设置会保留；后续构建可能重新下载依赖。"
-  },
-  "app.media-analysis-cache": {
-    "name": "媒体分析缓存",
-    "description": "照片和媒体分析服务在沙盒内生成的缓存与临时文件",
-    "impact": "不会删除照片或视频；后台分析服务可能重新生成部分内容。"
-  },
-  "app.media-cache": {
-    "name": "影音应用缓存",
-    "description": "音乐、播客和视频播放器生成的标准系统缓存",
-    "impact": "不会删除资料库、离线内容或媒体文件；关闭相关应用后清理。"
-  },
-  "app.minecraft-cache": {
-    "name": "Minecraft 旧日志",
-    "description": "Minecraft 的旧日志和崩溃报告",
-    "impact": "游戏版本和模组会保留；关闭 Minecraft 后清理。"
   },
   "app.netease-cloud-music-cache": {
     "name": "网易云音乐渲染缓存",
@@ -289,11 +174,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "Notion 渲染分区中的 Service Worker 响应缓存",
     "impact": "保留页面记录和账号数据；离线使用前，可能需要联网重新下载资源。请在关闭 Notion 后清理。"
   },
-  "app.npm-cache": {
-    "name": "npm 下载缓存",
-    "description": "npm 下载的软件包归档缓存",
-    "impact": "项目和 node_modules 会保留；后续安装可能重新下载。"
-  },
   "app.obs-diagnostic-cache": {
     "name": "OBS 分析数据与崩溃报告",
     "description": "OBS 的 profiler_data 与崩溃报告（日志已由 OBS 历史诊断日志项负责）",
@@ -303,31 +183,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "OBS 历史诊断日志",
     "description": "OBS Studio logs 目录中超过 30 天的 .log 日志",
     "impact": "不影响场景、配置、插件与录制文件，只损失过期排障信息。"
-  },
-  "app.office-cache": {
-    "name": "Microsoft Office 缓存",
-    "description": "Word、Excel 与 PowerPoint 的标准应用缓存",
-    "impact": "不会删除文档、自动恢复或云端同步内容；关闭 Office 应用后清理。"
-  },
-  "app.ollama-update-cache": {
-    "name": "Ollama 已下载更新",
-    "description": "Ollama 已下载且超过 7 天的 macOS 更新压缩包",
-    "impact": "不会删除模型、清单、设置、账号或已安装应用；移除的更新可能需要重新下载。"
-  },
-  "app.outlook-cache": {
-    "name": "Outlook 缓存",
-    "description": "Outlook 生成的临时缓存",
-    "impact": "邮件、附件和账户数据会保留；关闭 Outlook 后清理。"
-  },
-  "app.parallels-windows-image-cache": {
-    "name": "Parallels Windows 镜像",
-    "description": "Parallels Desktop 下载并保留的旧版 Windows ESD 安装镜像",
-    "impact": "不会删除虚拟机、快照、配置或用户文件；移除的安装镜像可能需要重新下载。"
-  },
-  "app.pip-cache": {
-    "name": "pip 下载缓存",
-    "description": "pip 下载的 wheel 和源码包缓存",
-    "impact": "已安装的软件包和虚拟环境会保留；后续安装可能重新下载。"
   },
   "app.postman-cache": {
     "name": "Postman 应用缓存",
@@ -344,11 +199,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "PowerToys 各模块 Logs 目录中超过 30 天的 Log_YYYY-MM-DD.log 日志",
     "impact": "只匹配版本目录下的日期日志；不影响 PowerToys 配置、快捷键、布局和模块设置。"
   },
-  "app.qq-cache": {
-    "name": "QQ 应用缓存",
-    "description": "QQ 生成的可重建网页、代码、GPU、着色器与分区渲染缓存",
-    "impact": "不会删除账号、消息、文件、组件包、浏览器数据或登录状态；关闭 QQ 后清理。"
-  },
   "app.qq-diagnostic-logs": {
     "name": "QQ 历史诊断日志",
     "description": "QQ log 目录中超过 30 天的 .log / .xlog 日志",
@@ -358,11 +208,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "QQ 渲染缓存",
     "description": "QQ 的网页、GPU 与 Service Worker 缓存（日志已拆分）",
     "impact": "不影响账号、消息、文件和登录状态；需关闭 QQ 后清理。"
-  },
-  "app.qq-update-cache": {
-    "name": "QQ 已下载更新",
-    "description": "QQ 解压热更新组件后保留的旧版更新压缩包",
-    "impact": "不会删除当前或待启用版本、账号、消息、文件或登录状态；移除的更新可能需要重新下载。"
   },
   "app.qqlive-diagnostic-logs": {
     "name": "腾讯视频历史诊断日志",
@@ -374,16 +219,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "腾讯视频的 WebView 与图片缓存（日志已拆分）",
     "impact": "不影响离线视频、账号与播放记录；需关闭腾讯视频后清理。"
   },
-  "app.qqlive-update-cache": {
-    "name": "腾讯视频已下载更新",
-    "description": "腾讯视频下载的待安装更新包与解压内容",
-    "impact": "不会删除当前应用、离线视频、账号或观看历史；待安装更新会取消，但腾讯视频重启后可能自动重新下载。"
-  },
-  "app.qwenwork-cache": {
-    "name": "QwenWork 渲染缓存",
-    "description": "QwenWork 生成的可重建网页、代码、GPU、分区与诊断缓存",
-    "impact": "不会删除账号、对话、工作区、生成文件或意识记忆；关闭 QwenWork 后清理。"
-  },
   "app.signal-cache": {
     "name": "Signal 应用缓存",
     "description": "Signal Desktop 的网页、GPU 与 Service Worker 缓存（日志已拆分）",
@@ -394,20 +229,10 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "Signal logs 目录中超过 30 天的 .log 日志",
     "impact": "不影响消息数据库、附件、密钥与登录状态，只损失过期排障信息。"
   },
-  "app.slack-cache": {
-    "name": "Slack 应用缓存",
-    "description": "Slack 生成的网页响应、脚本和图形渲染缓存",
-    "impact": "不会删除工作区、消息或登录状态；关闭 Slack 后清理。"
-  },
   "app.sogou-input-cache": {
     "name": "搜狗输入法缓存",
     "description": "搜狗输入法界面生成的网页响应与代码缓存",
     "impact": "不会删除用户词库、个性化数据、备份、设置、模型、组件、更新或浏览器存储；退出搜狗输入法相关进程后清理。"
-  },
-  "app.spotify-cache": {
-    "name": "Spotify 播放缓存",
-    "description": "Spotify 生成的流媒体播放缓存",
-    "impact": "播放列表、下载歌曲和账号数据会保留；关闭 Spotify 后清理。"
   },
   "app.spotify-rendering-cache": {
     "name": "Spotify 界面渲染缓存",
@@ -419,30 +244,15 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "Steam 的 Chromium 界面使用的临时网页、代码、GPU 与着色器数据",
     "impact": "需要完全退出 Steam；账户、Cookie、历史、设置、已安装游戏、下载和游戏着色器缓存会保留，界面内容之后可能重新下载或编译。"
   },
-  "app.teams-cache": {
-    "name": "Microsoft Teams 缓存",
-    "description": "新版与经典版 Teams 的网页和图形渲染缓存",
-    "impact": "不会删除聊天、账号或下载文件；关闭 Teams 后清理。"
-  },
   "app.teams-msix-cache": {
     "name": "Teams 渲染缓存",
     "description": "新版 Teams 的网页和图形渲染缓存",
     "impact": "聊天、下载文件和登录数据会保留；关闭 Teams 后清理。"
   },
-  "app.telegram-cache": {
-    "name": "Telegram 缓存",
-    "description": "Telegram 生成的临时缓存",
-    "impact": "消息、下载的媒体和账号数据会保留；关闭 Telegram 后清理。"
-  },
   "app.telegram-temporary-cache": {
     "name": "Telegram 临时文件",
     "description": "Telegram Desktop 生成的通知图片、托盘图标、日历导出临时文件和崩溃转储",
     "impact": "需要完全退出 Telegram；账户、聊天、已下载媒体、设置和表情资源会保留。"
-  },
-  "app.tencent-lemon-cache": {
-    "name": "腾讯柠檬缓存",
-    "description": "腾讯柠檬主程序、状态监控与更新组件生成的可重建网络和远程配置缓存",
-    "impact": "不会删除清理历史、扫描数据库、设置、监控状态、HTTP 数据、日志或启动配置；关闭腾讯柠檬和状态监控后清理。"
   },
   "app.tencent-meeting-cache": {
     "name": "腾讯会议渲染缓存",
@@ -454,21 +264,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "腾讯会议 Logs 目录中超过 30 天的 .log / .xlog 日志",
     "impact": "不影响录制文件、账号、设置与会议数据，只损失过期排障信息。"
   },
-  "app.thunder-cache": {
-    "name": "迅雷应用缓存",
-    "description": "迅雷生成的可重建网络响应、临时文件、诊断与系统网络缓存",
-    "impact": "不会删除下载任务、已下载文件、云盘数据库、账号、上传、偏好设置或浏览器存储；关闭迅雷后清理。"
-  },
-  "app.thunderbird-cache": {
-    "name": "Thunderbird 缓存",
-    "description": "Thunderbird 生成的临时缓存",
-    "impact": "邮件、配置文件和登录数据会保留；关闭 Thunderbird 后清理。"
-  },
-  "app.utools-rendering-cache": {
-    "name": "uTools 渲染缓存",
-    "description": "uTools 生成的可重建网页、代码、GPU、着色器、分区与诊断缓存",
-    "impact": "不会删除剪贴板历史、插件、数据库、设置或浏览器存储；关闭 uTools 后清理。"
-  },
   "app.vesktop-cache": {
     "name": "Vesktop 缓存",
     "description": "Vesktop 的网页响应缓存和代码缓存。",
@@ -478,21 +273,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "VLC 封面与崩溃缓存",
     "description": "VLC media player 生成的封面图片缓存和崩溃转储",
     "impact": "需要关闭 VLC；偏好设置、播放列表、媒体库和媒体文件会保留，封面之后可能重新提取或下载。"
-  },
-  "app.vscode-cache": {
-    "name": "VS Code 渲染缓存",
-    "description": "VS Code 的渲染、图形和扩展包缓存",
-    "impact": "设置、扩展和工作区会保留；关闭 VS Code 后清理。"
-  },
-  "app.wallpaper-agent-cache": {
-    "name": "壁纸服务运行缓存",
-    "description": "壁纸代理在沙盒内生成的运行缓存",
-    "impact": "只处理 Caches 目录，不删除壁纸资源和系统设置中的预览封面。"
-  },
-  "app.wechat-cache": {
-    "name": "微信应用缓存",
-    "description": "微信生成的可重建网页、代码、GPU、着色器与 Service Worker 响应缓存",
-    "impact": "不会删除账号、聊天、文件、小程序存储、浏览器数据或登录状态；关闭微信后清理。"
   },
   "app.wechat-diagnostic-cache": {
     "name": "微信渲染与崩溃缓存",
@@ -509,50 +289,25 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "微信多个渲染分区生成的可重建网页、代码、GPU 与着色器缓存",
     "impact": "不会删除账号、消息、文件、历史记录、Cookie 或登录状态；关闭微信后清理。"
   },
-  "app.wecom-cache": {
-    "name": "企业微信应用缓存",
-    "description": "企业微信生成的可重建 CEF 网页、代码、GPU、着色器、组件与 Service Worker 响应缓存",
-    "impact": "不会删除账号、消息、邮件、文档、下载、浏览器数据或登录状态；关闭企业微信后清理。"
-  },
   "app.wecom-diagnostic-logs": {
     "name": "企业微信历史诊断日志",
     "description": "企业微信 Log 目录中超过 30 天的 .log / .xlog 日志",
     "impact": "不影响账号、消息、文档、下载与设置，只损失过期排障信息。"
-  },
-  "app.whatsapp-cache": {
-    "name": "WhatsApp 缓存",
-    "description": "WhatsApp 生成的临时缓存",
-    "impact": "消息、附件和账号数据会保留；关闭 WhatsApp 后清理。"
   },
   "app.whatsapp-rendering-cache": {
     "name": "WhatsApp 渲染缓存",
     "description": "WhatsApp 生成的可重建 WebView2 内容、代码、GPU、着色器、组件、字典与响应缓存",
     "impact": "不会删除账号、消息、凭据、设置、历史记录、网络状态或浏览器存储；关闭 WhatsApp 后清理。"
   },
-  "app.wine-prefix-cache": {
-    "name": "Wine 临时文件",
-    "description": "Wine 前缀中的 Windows 临时文件",
-    "impact": "已安装的应用和配置会保留；正在使用的文件会跳过。"
-  },
   "app.winget-diagnostic-logs": {
     "name": "WinGet 历史日志",
     "description": "WinGet 诊断目录 DiagOutputDir 中超过 30 天的 WinGet-*.log 日志",
     "impact": "只匹配第一层的旧日志；不会清理安装数据库、软件源、设置或安装包。"
   },
-  "app.workbuddy-rendering-cache": {
-    "name": "WorkBuddy 渲染缓存",
-    "description": "WorkBuddy 生成的可重建网页、代码、GPU、着色器与分区缓存",
-    "impact": "不会删除任务、项目、产物、数据库、技能、连接器、运行时、设置或浏览器状态；关闭 WorkBuddy 后清理。"
-  },
   "app.wps-cache": {
     "name": "WPS Office 应用缓存",
     "description": "WPS Office 生成的可重建应用、系统网络与临时文件缓存",
     "impact": "不会删除文档、恢复数据、模板、云文件、账号、偏好设置或浏览器存储；关闭 WPS Office 后清理。"
-  },
-  "app.wps-diagnostic-cache": {
-    "name": "WPS Office 诊断日志",
-    "description": "WPS Office 生成的应用、渲染、云服务、工作区与崩溃诊断数据",
-    "impact": "不会删除文档、恢复数据、模板、云文件、账号或设置；旧日志清理后不能再用于排查问题。"
   },
   "app.wps-diagnostic-logs": {
     "name": "WPS 历史诊断日志",
@@ -563,26 +318,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "WPS Office 渲染缓存",
     "description": "WPS Office 网页界面生成的可重建网络响应与代码缓存",
     "impact": "不会删除文档、恢复数据、云文件、账号、Cookie、数据库或浏览器持久化状态；关闭 WPS Office 后清理。"
-  },
-  "app.xmind-rendering-cache": {
-    "name": "Xmind 渲染缓存",
-    "description": "Xmind 生成的可重建网页、代码、GPU、着色器与崩溃报告缓存",
-    "impact": "不会删除思维导图、文档恢复缓存、设置、Cookie 或登录状态；关闭 Xmind 后清理。"
-  },
-  "app.yarn-cache": {
-    "name": "Yarn 下载缓存",
-    "description": "Yarn 下载的软件包缓存",
-    "impact": "项目和 node_modules 会保留；后续安装可能重新下载。"
-  },
-  "app.ynote-cache": {
-    "name": "有道云笔记缓存",
-    "description": "有道云笔记生成的可重建界面缓存、诊断日志与已下载更新数据",
-    "impact": "不会删除笔记、附件、备份、设置、浏览器存储或登录状态；关闭有道云笔记后清理。"
-  },
-  "app.youdao-translation-cache": {
-    "name": "网易有道翻译缓存",
-    "description": "网易有道翻译生成的临时翻译、图片、WebKit 与崩溃数据",
-    "impact": "不会删除词典、历史记录、文档、偏好设置或账号状态；关闭网易有道翻译后清理。"
   },
   "app.youku-diagnostic-logs": {
     "name": "优酷历史诊断日志",
@@ -598,11 +333,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "ZenAion 应用缓存",
     "description": "ZenAion 生成的可重建元数据、日志、网页、代码、GPU、着色器与组件缓存",
     "impact": "不会删除身份、账号、记忆、技能、Agent 状态、设置或浏览器存储；关闭 ZenAion 及其 Agent 主机后清理。"
-  },
-  "app.zoom-cache": {
-    "name": "Zoom 应用缓存",
-    "description": "Zoom 保存的临时文件",
-    "impact": "不会删除录制、聊天文件或设置；关闭 Zoom 后清理。"
   },
   "app.zoom-diagnostic-logs": {
     "name": "Zoom 历史诊断日志",
@@ -714,11 +444,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
-  "cc.abbyy-finereader-11-0-1": {
-    "name": "ABBYY FineReader 11.0 · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.abbyy-finereader-11-0-2": {
     "name": "ABBYY FineReader 11.0 · 缓存与日志",
     "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
@@ -750,9 +475,9 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
   },
   "cc.ad-aware-se-personal": {
-    "name": "Ad-Aware SE Personal · 缓存与日志",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
+    "name": "Ad-Aware SE Personal · 缓存与日志（非纯日志项）",
+    "description": "匹配崩溃转储、包索引、XML 或非纯文本日志文件，仅清理 30 天前的匹配文件；已移出默认勾选，执行前需确认。",
+    "impact": "永久删除，清理后可能损失历史崩溃转储或诊断信息，无法恢复；执行前必须经过风险确认。"
   },
   "cc.adobe-acrobat-10-0": {
     "name": "Adobe Acrobat 10.0 · 缓存与日志",
@@ -814,16 +539,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
-  "cc.adobe-premiere-pro-cc-1": {
-    "name": "Adobe Premiere Pro CC · 缓存与日志",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.adobe-premiere-pro-cc-2": {
-    "name": "Adobe Premiere Pro CC · 缓存与日志",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.adobe-premiere-pro-cc-3": {
     "name": "Adobe Premiere Pro CC · 日志与诊断文件",
     "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
@@ -874,20 +589,15 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
-  "cc.alcohol-120": {
-    "name": "Alcohol 120% · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.amazon-kindle-for-pc-1": {
     "name": "Amazon Kindle for PC · 缓存与临时文件",
     "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
     "impact": "只清理原规则限定的缓存目录，可重新生成；不影响账号、设置与个人文件，首次使用可能略慢。"
   },
   "cc.amazon-kindle-for-pc-2": {
-    "name": "Amazon Kindle for PC · 缓存与日志",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
+    "name": "Amazon Kindle for PC · 缓存与日志（非纯日志项）",
+    "description": "匹配崩溃转储、包索引、XML 或非纯文本日志文件，仅清理 30 天前的匹配文件；已移出默认勾选，执行前需确认。",
+    "impact": "永久删除，清理后可能损失历史崩溃转储或诊断信息，无法恢复；执行前必须经过风险确认。"
   },
   "cc.amazon-music": {
     "name": "Amazon Music · 缓存与临时文件",
@@ -909,30 +619,20 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
-  "cc.aol-instant-messenger-1": {
-    "name": "AOL Instant Messenger · 缓存与临时文件",
-    "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
-    "impact": "只清理原规则限定的缓存目录，可重新生成；不影响账号、设置与个人文件，首次使用可能略慢。"
-  },
-  "cc.aol-instant-messenger-2": {
-    "name": "AOL Instant Messenger · 缓存与临时文件",
-    "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
-    "impact": "只清理原规则限定的缓存目录，可重新生成；不影响账号、设置与个人文件，首次使用可能略慢。"
-  },
   "cc.ashampoo-burning-studio-10-1": {
-    "name": "Ashampoo Burning Studio 10 · 缓存与日志",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
+    "name": "Ashampoo Burning Studio 10 · 缓存与日志（非纯日志项）",
+    "description": "匹配崩溃转储、包索引、XML 或非纯文本日志文件，仅清理 30 天前的匹配文件；已移出默认勾选，执行前需确认。",
+    "impact": "永久删除，清理后可能损失历史崩溃转储或诊断信息，无法恢复；执行前必须经过风险确认。"
   },
   "cc.ashampoo-burning-studio-10-2": {
-    "name": "Ashampoo Burning Studio 10 · 缓存与日志",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
+    "name": "Ashampoo Burning Studio 10 · 缓存与日志（非纯日志项）",
+    "description": "匹配崩溃转储、包索引、XML 或非纯文本日志文件，仅清理 30 天前的匹配文件；已移出默认勾选，执行前需确认。",
+    "impact": "永久删除，清理后可能损失历史崩溃转储或诊断信息，无法恢复；执行前必须经过风险确认。"
   },
   "cc.ashampoo-burning-studio-11": {
-    "name": "Ashampoo Burning Studio 11 · 缓存与日志",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
+    "name": "Ashampoo Burning Studio 11 · 缓存与日志（非纯日志项）",
+    "description": "匹配崩溃转储、包索引、XML 或非纯文本日志文件，仅清理 30 天前的匹配文件；已移出默认勾选，执行前需确认。",
+    "impact": "永久删除，清理后可能损失历史崩溃转储或诊断信息，无法恢复；执行前必须经过风险确认。"
   },
   "cc.ashampoo-burning-studio-14": {
     "name": "Ashampoo Burning Studio 14 · 日志与诊断文件",
@@ -948,11 +648,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "Avast! Antivirus · 缓存与临时文件",
     "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
     "impact": "只清理原规则限定的缓存目录，可重新生成；不影响账号、设置与个人文件，首次使用可能略慢。"
-  },
-  "cc.avg-anti-spyware": {
-    "name": "AVG Anti-Spyware · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
   "cc.avg-antivirus-10-0-1": {
     "name": "AVG AntiVirus 10.0 · 日志与诊断文件",
@@ -1029,23 +724,8 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
-  "cc.ca-anti-virus-1": {
-    "name": "CA Anti-Virus · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.ca-anti-virus-2": {
-    "name": "CA Anti-Virus · 临时文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.cdburnerxp": {
     "name": "CDBurnerXP · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.connectify-hotspot-1": {
-    "name": "Connectify Hotspot · 日志与诊断文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
@@ -1068,11 +748,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "ConvertXToDVD · 日志与诊断文件",
     "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
     "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
-  },
-  "cc.core-ftp": {
-    "name": "Core FTP · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
   "cc.corel-videostudio-pro-x4": {
     "name": "Corel VideoStudio Pro X4 · 日志与诊断文件",
@@ -1159,11 +834,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
     "impact": "只清理原规则限定的缓存目录，可重新生成；不影响账号、设置与个人文件，首次使用可能略慢。"
   },
-  "cc.daemon-tools-2": {
-    "name": "Daemon Tools · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.dc": {
     "name": "DC++ · 缓存与临时文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
@@ -1184,18 +854,8 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
-  "cc.driver-cleaner-pro": {
-    "name": "Driver Cleaner Pro · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.evernote": {
     "name": "Evernote · 缓存与临时文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.ewido-anti-malware-log": {
-    "name": "Ewido Anti-Malware (Log) · 日志与诊断文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
@@ -1229,11 +889,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
-  "cc.freemake-video-downloader": {
-    "name": "Freemake Video Downloader · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.frostwire": {
     "name": "FrostWire · 缓存与临时文件",
     "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
@@ -1244,20 +899,10 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
     "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
   },
-  "cc.game-explorer": {
-    "name": "Game Explorer · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.gom-player": {
     "name": "Gom Player · 缓存与临时文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.google-calendar-sync": {
-    "name": "Google Calendar Sync · 日志与诊断文件",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
   },
   "cc.google-earth": {
     "name": "Google Earth · 缓存与日志",
@@ -1270,17 +915,12 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
   },
   "cc.handbrake": {
-    "name": "HandBrake · 缓存与日志",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
+    "name": "HandBrake · 缓存与日志（非纯日志项）",
+    "description": "匹配崩溃转储、包索引、XML 或非纯文本日志文件，仅清理 30 天前的匹配文件；已移出默认勾选，执行前需确认。",
+    "impact": "永久删除，清理后可能损失历史崩溃转储或诊断信息，无法恢复；执行前必须经过风险确认。"
   },
   "cc.i2p": {
     "name": "I2P · 缓存与临时文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.imesh": {
-    "name": "iMesh · 缓存与临时文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
@@ -1314,11 +954,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
-  "cc.java-3": {
-    "name": "Java · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.kingsoft-office-2013-1": {
     "name": "Kingsoft Office 2013 · 缓存与临时文件",
     "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
@@ -1330,14 +965,14 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
   },
   "cc.kingsoft-office-2013-3": {
-    "name": "Kingsoft Office 2013 · 转储与诊断文件",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
+    "name": "Kingsoft Office 2013 · 转储与诊断文件（非纯日志项）",
+    "description": "匹配崩溃转储、包索引、XML 或非纯文本日志文件，仅清理 30 天前的匹配文件；已移出默认勾选，执行前需确认。",
+    "impact": "永久删除，清理后可能损失历史崩溃转储或诊断信息，无法恢复；执行前必须经过风险确认。"
   },
   "cc.kingsoft-office-2013-4": {
-    "name": "Kingsoft Office 2013 · 缓存与日志",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
+    "name": "Kingsoft Office 2013 · 缓存与日志（非纯日志项）",
+    "description": "匹配崩溃转储、包索引、XML 或非纯文本日志文件，仅清理 30 天前的匹配文件；已移出默认勾选，执行前需确认。",
+    "impact": "永久删除，清理后可能损失历史崩溃转储或诊断信息，无法恢复；执行前必须经过风险确认。"
   },
   "cc.logmein-1": {
     "name": "LogMeIn · 日志与诊断文件",
@@ -1360,14 +995,14 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
   "cc.malwarebytes-anti-malware-1": {
-    "name": "Malwarebytes Anti-Malware · 缓存与日志",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
+    "name": "Malwarebytes Anti-Malware · 缓存与日志（非纯日志项）",
+    "description": "匹配崩溃转储、包索引、XML 或非纯文本日志文件，仅清理 30 天前的匹配文件；已移出默认勾选，执行前需确认。",
+    "impact": "永久删除，清理后可能损失历史崩溃转储或诊断信息，无法恢复；执行前必须经过风险确认。"
   },
   "cc.malwarebytes-anti-malware-2": {
-    "name": "Malwarebytes Anti-Malware · 缓存与日志",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
+    "name": "Malwarebytes Anti-Malware · 缓存与日志（非纯日志项）",
+    "description": "匹配崩溃转储、包索引、XML 或非纯文本日志文件，仅清理 30 天前的匹配文件；已移出默认勾选，执行前需确认。",
+    "impact": "永久删除，清理后可能损失历史崩溃转储或诊断信息，无法恢复；执行前必须经过风险确认。"
   },
   "cc.manycam-4-0-109": {
     "name": "ManyCam 4.0.109 · 日志与诊断文件",
@@ -1379,16 +1014,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
     "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
   },
-  "cc.memory-dumps-1": {
-    "name": "Memory Dumps · 转储与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.memory-dumps-2": {
-    "name": "Memory Dumps · 转储与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.ms-onedrive": {
     "name": "MS OneDrive · 日志与诊断文件",
     "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
@@ -1396,16 +1021,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
   },
   "cc.ms-search": {
     "name": "MS Search · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.musicmatch-jukebox": {
-    "name": "MusicMatch Jukebox · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.myspaceim": {
-    "name": "MySpaceIM · 缓存与临时文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
@@ -1519,11 +1134,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
     "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
   },
-  "cc.oovoo": {
-    "name": "ooVoo · 缓存与临时文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.openoffice-4-1": {
     "name": "OpenOffice 4 · 日志与诊断文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
@@ -1534,23 +1144,8 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
     "impact": "只清理原规则限定的缓存目录，可重新生成；不影响账号、设置与个人文件，首次使用可能略慢。"
   },
-  "cc.openoffice-4-3": {
-    "name": "OpenOffice 4 · 临时文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.openoffice-4-4": {
-    "name": "OpenOffice 4 · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.pando": {
     "name": "Pando · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.pdfcreator-1": {
-    "name": "PDFCreator · 日志与诊断文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
@@ -1614,48 +1209,13 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
-  "cc.photodex-proshow-producer-2": {
-    "name": "Photodex ProShow Producer · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.picasa-3-1": {
-    "name": "Picasa 3 · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.picasa-3-2": {
-    "name": "Picasa 3 · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.picasa-3-3": {
-    "name": "Picasa 3 · 缓存与临时文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.picasa-3-4": {
-    "name": "Picasa 3 · 临时备份文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.real-player-1": {
-    "name": "Real Player · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.real-player-2": {
     "name": "Real Player · 日志与诊断文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
   "cc.real-player-cloud-1": {
     "name": "Real Player Cloud · 缓存与临时文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.real-player-cloud-2": {
-    "name": "Real Player Cloud · 日志与诊断文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
@@ -1709,11 +1269,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
-  "cc.skype-for-desktop": {
-    "name": "Skype for Desktop · 缓存与临时文件",
-    "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
-    "impact": "只清理原规则限定的缓存目录，可重新生成；不影响账号、设置与个人文件，首次使用可能略慢。"
-  },
   "cc.smartftp": {
     "name": "SmartFTP · 缓存与临时文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
@@ -1734,18 +1289,8 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
-  "cc.spybot-search-and-destroy": {
-    "name": "SpyBot Search and Destroy · 缓存与日志",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.spyware-terminator": {
     "name": "Spyware Terminator · 缓存与临时文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.steam": {
-    "name": "Steam · 转储与诊断文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
@@ -1760,9 +1305,9 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
   },
   "cc.superantispyware-2": {
-    "name": "SUPERAntiSpyware · 转储与诊断文件",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
+    "name": "SUPERAntiSpyware · 转储与诊断文件（非纯日志项）",
+    "description": "匹配崩溃转储、包索引、XML 或非纯文本日志文件，仅清理 30 天前的匹配文件；已移出默认勾选，执行前需确认。",
+    "impact": "永久删除，清理后可能损失历史崩溃转储或诊断信息，无法恢复；执行前必须经过风险确认。"
   },
   "cc.symantec-antivirus": {
     "name": "Symantec AntiVirus · 日志与诊断文件",
@@ -1794,11 +1339,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
     "impact": "只清理原规则限定的缓存目录，可重新生成；不影响账号、设置与个人文件，首次使用可能略慢。"
   },
-  "cc.utorrent-1": {
-    "name": "uTorrent · 转储与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.utorrent-2": {
     "name": "uTorrent · 缓存与临时文件",
     "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
@@ -1816,11 +1356,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
   },
   "cc.ventrilo-client-2": {
     "name": "Ventrilo Client · 缓存与临时文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.ventrilo-server": {
-    "name": "Ventrilo Server · 日志与诊断文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
@@ -1864,25 +1399,10 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
-  "cc.windows-defender-2": {
-    "name": "Windows Defender · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.windows-error-reporting": {
-    "name": "Windows Error Reporting · 缓存与临时文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.windows-log-files-1": {
-    "name": "Windows Log Files · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.windows-log-files-10": {
-    "name": "Windows Log Files · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
+    "name": "Windows 错误报告（机器级归档）",
+    "description": "ProgramData 下 WER 的 ReportArchive、ReportQueue 与 Temp 中超过 30 天的文件（含 30 天前的历史队列报告）",
+    "impact": "删除后不可恢复，会丢失 30 天前已归档及部分历史错误报告，无法再用于排障；最近 30 天内的待提交报告保留，执行前需确认。"
   },
   "cc.windows-log-files-2": {
     "name": "Windows Log Files · 转储与诊断文件",
@@ -1891,36 +1411,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
   },
   "cc.windows-log-files-3": {
     "name": "Windows Log Files · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.windows-log-files-4": {
-    "name": "Windows Log Files · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.windows-log-files-5": {
-    "name": "Windows Log Files · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.windows-log-files-6": {
-    "name": "Windows Log Files · 日志与诊断文件",
-    "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
-    "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
-  },
-  "cc.windows-log-files-7": {
-    "name": "Windows Log Files · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.windows-log-files-8": {
-    "name": "Windows Log Files · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.windows-log-files-9": {
-    "name": "Windows Log Files · 缓存与日志",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
@@ -1934,33 +1424,8 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
     "impact": "只清理原规则限定的缓存目录，可重新生成；不影响账号、设置与个人文件，首次使用可能略慢。"
   },
-  "cc.winpatrol": {
-    "name": "WinPatrol · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
   "cc.winzip": {
     "name": "WinZip · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.wondershare-video-converter-pro": {
-    "name": "Wondershare Video Converter Pro · 缓存与日志",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.xfire": {
-    "name": "Xfire · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.yahoo-messenger": {
-    "name": "Yahoo Messenger · 日志与诊断文件",
-    "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
-    "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
-  },
-  "cc.zonealarm-logs-1": {
-    "name": "ZoneAlarm (Logs) · 日志与诊断文件",
     "description": "恢复的旧版深度清理项，可能包含临时、下载或未知用途文件；仅清理 30 天以上的文件，删除后不可恢复，执行前会要求确认。",
     "impact": "仅匹配超过 30 天的文件，清理后无法恢复，执行前必须经过风险确认；请先展开核对路径与说明。"
   },
@@ -1968,16 +1433,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "ZoneAlarm (Logs) · 日志与诊断文件",
     "description": "恢复的旧版历史日志清理项，只清理 30 天前的匹配日志/诊断文件。",
     "impact": "只匹配原规则限定的日志或诊断文件，并额外保留最近 30 天；不影响账号、设置与个人文件，过期日志仅损失排障信息。"
-  },
-  "cc.zune": {
-    "name": "Zune · 缓存与临时文件",
-    "description": "恢复的旧版缓存清理项，清理后缓存会按需重新生成，首次使用可能变慢。",
-    "impact": "只清理原规则限定的缓存目录，可重新生成；不影响账号、设置与个人文件，首次使用可能略慢。"
-  },
-  "container.docker-desktop-diagnostic-cache": {
-    "name": "Docker Desktop 旧日志",
-    "description": "超过 7 天的宿主机与虚拟机诊断日志",
-    "impact": "需要关闭 Docker Desktop；镜像、容器、卷、构建缓存、设置、项目、虚拟机磁盘和近期诊断信息会保留。"
   },
   "container.docker-desktop-rendering-cache": {
     "name": "Docker Desktop 界面缓存",
@@ -2004,35 +1459,15 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "sccache 与 Terraform 插件下载缓存",
     "impact": "不会删除项目或 Terraform 状态；后续构建和初始化可能重新下载或生成。"
   },
-  "dev.bun-cache": {
-    "name": "Bun 软件包缓存",
-    "description": "Bun 下载的软件包缓存",
-    "impact": "项目和 Bun 设置会保留；后续安装可能重新下载软件包。"
-  },
   "dev.cargo-cache": {
     "name": "Cargo 依赖缓存",
     "description": "Cargo 注册表下载缓存、解压源码与 rustup 未完成下载",
     "impact": "不再清理 .cargo/git，避免删除私有或本地 Git 依赖；清理后离线构建和下次构建需要重新下载 crate。"
   },
-  "dev.cargo-extracted-sources": {
-    "name": "Cargo 解压源码缓存",
-    "description": "Cargo 为本地构建解压的依赖源码副本",
-    "impact": "不会删除项目或已下载的依赖压缩包；后续构建可能重新解压或下载源码。"
-  },
   "dev.ccache-cache": {
     "name": "ccache 编译缓存",
     "description": "ccache 保存的可重建编译结果",
     "impact": "源代码和 ccache 设置会保留；后续构建可能重新编译。"
-  },
-  "dev.cocoapods-cache": {
-    "name": "CocoaPods 下载缓存",
-    "description": "CocoaPods 保存的依赖下载缓存",
-    "impact": "不会删除项目 Pods 目录或依赖声明；后续安装时可能重新下载。"
-  },
-  "dev.composer-cache": {
-    "name": "Composer 缓存",
-    "description": "Composer 下载的软件包和仓库元数据",
-    "impact": "项目、凭据和配置会保留；后续使用可能重新下载。"
   },
   "dev.copilot-cli-cache": {
     "name": "GitHub Copilot CLI 本地数据目录",
@@ -2048,11 +1483,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "Dart 分析缓存",
     "description": "Dart 与 Flutter 工具生成的代码分析缓存",
     "impact": "不会删除项目或 SDK；编辑器和分析工具可能需要重新建立索引。"
-  },
-  "dev.deno-cache": {
-    "name": "Deno 依赖缓存",
-    "description": "Deno 下载的依赖和编译缓存",
-    "impact": "项目和设置会保留；后续运行可能重新下载或编译。"
   },
   "dev.editor-cache": {
     "name": "编辑器渲染缓存",
@@ -2075,19 +1505,14 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "impact": "不会删除源代码；后续构建可能重新下载模块。"
   },
   "dev.gradle-cache": {
-    "name": "Gradle 依赖缓存",
-    "description": "Gradle 下载的依赖缓存、守护进程与工作器状态",
-    "impact": "项目源码、构建脚本和 wrapper 不受影响；清理后离线构建和下次构建需要重新下载依赖。"
+    "name": "Gradle 构建缓存（不含守护进程日志）",
+    "description": "Gradle 依赖构建缓存及 workers/notifications 状态（daemon 日志已拆分为独立的“Gradle 历史日志”无感项）",
+    "impact": "清理后部分依赖需要重新下载或构建以恢复；项目源码、构建脚本、gradle.properties 与 Gradle wrapper 发行版不受影响。"
   },
   "dev.hex-cache": {
     "name": "Hex 软件包缓存",
     "description": "Hex 下载的软件包缓存",
     "impact": "凭据和配置会保留；关闭 Mix 任务后清理。"
-  },
-  "dev.homebrew-cache": {
-    "name": "Homebrew 下载缓存",
-    "description": "Homebrew 下载的软件包与源码归档",
-    "impact": "不会卸载软件包；后续安装时可能重新下载。"
   },
   "dev.jetbrains-cache": {
     "name": "JetBrains IDE 缓存",
@@ -2104,30 +1529,15 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "Maven 本地仓库中超过 30 天的 .lastUpdated、.part 等失败下载残留",
     "impact": "不会删除 .m2/repository 中已安装的依赖和私有构件，只清理失败下载标记与临时文件。"
   },
-  "dev.mise-cache": {
-    "name": "mise 缓存",
-    "description": "mise 生成的临时元数据缓存",
-    "impact": "已安装的工具和设置会保留；关闭 mise 后清理。"
-  },
-  "dev.node-gyp-cache": {
-    "name": "node-gyp 构建缓存",
-    "description": "Node.js 原生模块编译所需的头文件与临时构建缓存",
-    "impact": "不会删除项目源码；后续编译原生模块时可能重新下载头文件。"
-  },
   "dev.node-tooling-cache": {
     "name": "Node.js 工具链缓存",
     "description": "Corepack、nvm、Bun、node-gyp 与 Electron 下载的工具链缓存",
     "impact": "不会删除项目依赖；后续构建可能重新下载运行时或原生编译资源。"
   },
   "dev.npm-cache": {
-    "name": "npm 下载缓存",
-    "description": "npm 已下载的软件包缓存",
-    "impact": "不会删除项目依赖，后续安装时可能重新下载。"
-  },
-  "dev.npx-cache": {
-    "name": "npx 临时工具缓存",
-    "description": "npx 临时下载和执行的软件包目录",
-    "impact": "不会删除项目依赖；下次执行对应工具时可能重新下载。"
+    "name": "npm 包缓存（不含日志）",
+    "description": "npm 缓存目录中的包体与 npx 缓存（_logs 调试日志已拆分为独立的“npm 历史日志”无感项）",
+    "impact": "清理后未保留的包需重新下载；npm 配置、令牌凭据与全局已装包不受影响；与 npm 历史日志不重叠。"
   },
   "dev.nuget-cache": {
     "name": "NuGet HTTP 与插件缓存",
@@ -2154,45 +1564,15 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "Puppeteer 下载的 Chrome 和 Firefox 运行时",
     "impact": "清理后需重新下载兼容的浏览器才能运行自动化，离线时无法恢复。"
   },
-  "dev.pyinstaller-cache": {
-    "name": "PyInstaller 二进制缓存",
-    "description": "PyInstaller 为后续构建保存的已处理二进制副本",
-    "impact": "不会删除项目、spec 文件或构建产物；后续构建可能需要重新处理二进制文件。"
-  },
-  "dev.python-cache": {
-    "name": "Python 工具缓存",
-    "description": "Python 开发工具保存的依赖下载与代码分析缓存",
-    "impact": "不会删除虚拟环境或解释器；后续操作可能重新下载依赖。"
-  },
   "dev.python-tooling-cache": {
     "name": "Python 工具链缓存",
     "description": "Poetry 与 pyenv-win 保存的包和安装缓存",
     "impact": "不会删除虚拟环境或已安装解释器；后续操作可能重新下载依赖。"
   },
-  "dev.qclaw-compile-cache": {
-    "name": "QClaw 编译缓存",
-    "description": "QClaw 的 Node.js 运行时生成的模块编译缓存",
-    "impact": "不会删除工作区、记忆、插件或设置；请先关闭 QClaw，清理后首次启动可能稍慢。"
-  },
-  "dev.qoder-rendering-cache": {
-    "name": "Qoder 渲染缓存",
-    "description": "Qoder 各版本生成的代码、扩展包、网页、GPU、着色器和诊断缓存",
-    "impact": "不会删除项目、设置、扩展、备份、工作区或登录状态；关闭两个 Qoder 版本后清理。"
-  },
-  "dev.rubygems-cache": {
-    "name": "RubyGems 下载缓存",
-    "description": "RubyGems 下载的 .gem 安装包",
-    "impact": "已安装的 gem 会保留；关闭 Ruby 工具后清理。"
-  },
   "dev.sccache-cache": {
     "name": "sccache 编译缓存",
     "description": "sccache 为 Rust、C/C++ 等编译任务保存的可重建编译产物",
     "impact": "不会删除源代码或工具配置；后续构建可能重新编译。"
-  },
-  "dev.swiftpm-cache": {
-    "name": "Swift Package Manager 缓存",
-    "description": "Swift 包管理器保存的下载与解析缓存",
-    "impact": "不会删除项目源码；后续构建可能重新解析和下载依赖。"
   },
   "dev.user-tool-cache": {
     "name": "开发工具下载缓存",
@@ -2208,11 +1588,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "Visual Studio 缓存",
     "description": "Visual Studio 的临时搜索、显示和日志数据",
     "impact": "不会删除解决方案或扩展；关闭 Visual Studio 后清理，下次启动会重建索引。"
-  },
-  "dev.vscode-cache": {
-    "name": "VS Code 缓存",
-    "description": "VS Code 的临时显示与编译代码数据、已下载扩展包和崩溃报告",
-    "impact": "不会删除源码、设置、已安装扩展、工作区状态、账户或备份；关闭 VS Code 后清理，部分内容之后会重建或重新下载。"
   },
   "dev.vscode-diagnostic-logs": {
     "name": "VS Code 历史诊断日志",
@@ -2234,21 +1609,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "Windsurf logs 目录中超过 30 天的 .log 文件",
     "impact": "只清理 30 天前的文本日志；设置、扩展、工作区、历史记录与恢复数据不受影响。"
   },
-  "dev.xcode-auxiliary-cache": {
-    "name": "Xcode 文档与设备日志",
-    "description": "超过 14 天的 Xcode 文档索引与 iOS、watchOS 设备日志",
-    "impact": "不会删除源码或归档；旧文档索引可能在后续使用时重新生成。"
-  },
-  "dev.xcode-derived-data": {
-    "name": "Xcode 构建缓存",
-    "description": "Xcode DerivedData、索引与中间构建产物",
-    "impact": "不会删除项目源码；下次构建与索引可能需要更长时间。"
-  },
-  "dev.xcode-simulator-cache": {
-    "name": "Xcode 模拟器缓存",
-    "description": "CoreSimulator 生成的缓存和临时文件",
-    "impact": "模拟器设备、运行时和应用数据会保留；关闭 Xcode 与模拟器后清理。"
-  },
   "dev.yarn-cache": {
     "name": "Yarn 下载缓存",
     "description": "Yarn 已下载的软件包缓存",
@@ -2268,11 +1628,6 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "name": "CMake 构建产物",
     "description": "CMake 项目常见的独立构建目录",
     "impact": "CMakeLists.txt 和源码会保留；需要重新配置并构建。"
-  },
-  "project.cocoapods-build-artifacts": {
-    "name": "CocoaPods 项目依赖",
-    "description": "由 Podfile 安装到项目中的 Pods 目录",
-    "impact": "源码、Podfile 与锁文件会保留；需要再次执行依赖安装。"
   },
   "project.composer-build-artifacts": {
     "name": "Composer 项目依赖",
@@ -2599,85 +1954,20 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
     "description": "优酷缓存目录中的临时播放数据",
     "impact": "清理后可能需要重新缓冲视频；不会删除登录信息或离线下载。默认不勾选。"
   },
-  "system.aerial-video-downloads": {
-    "name": "已下载的航拍视频",
-    "description": "Apple 专用下载目录中已完成下载的航拍壁纸和屏幕保护视频",
-    "impact": "已选择的壁纸和屏幕保护程序可能需要重新下载视频"
-  },
-  "system.apple-intelligence-cache": {
-    "name": "Apple Intelligence 运行缓存",
-    "description": "本地 Apple Intelligence 服务生成的临时数据",
-    "impact": "不会删除模型或个人内容；后续功能启动时可能重新生成。"
-  },
-  "system.apple-media-cache": {
-    "name": "Apple 媒体服务缓存",
-    "description": "App Store、音乐等 Apple 媒体服务使用的临时数据",
-    "impact": "不会删除购买记录或媒体资料库；后续访问时可能重新加载。"
-  },
   "system.crash-dumps": {
     "name": "应用崩溃转储（30 天前）",
     "description": "CrashDumps 目录中超过 30 天的 .dmp 崩溃转储文件",
     "impact": "只删除旧 .dmp 文件，目录里的其他内容和最近 30 天的转储会保留；清理后无法再使用这些转储排查历史崩溃，删除不可恢复。"
-  },
-  "system.darwin-user-cache": {
-    "name": "长期未使用的系统缓存",
-    "description": "当前用户超过 7 天未更新的系统临时缓存",
-    "impact": "不会删除设置或个人文件，macOS 会在需要时重新生成缓存。"
   },
   "system.directx-shader-cache": {
     "name": "显卡着色器缓存",
     "description": "DirectX、NVIDIA、AMD、Intel 的着色器编译缓存",
     "impact": "缓存会在下次启动游戏或图形程序时重新编译，首次启动可能变慢或短暂卡顿；不影响游戏存档与驱动设置。"
   },
-  "system.dns-cache": {
-    "name": "DNS 查询缓存",
-    "description": "名称解析服务保存的临时查询缓存",
-    "impact": "网络配置会保留；后续查询会重新获取结果。"
-  },
   "system.error-reports": {
     "name": "历史 Windows 错误报告",
     "description": "当前用户 WER 归档和临时目录中超过 30 天的报告文件",
     "impact": "不清理等待提交的 ReportQueue 队列；超过 30 天的报告删除后无法再用于排查历史故障。"
-  },
-  "system.font-cache": {
-    "name": "字体缓存",
-    "description": "Fontconfig 和字形渲染缓存",
-    "impact": "已安装的字体会保留；首次使用时可能重新生成缓存。"
-  },
-  "system.geo-services-cache": {
-    "name": "地图与定位缓存",
-    "description": "地图和定位服务保存的地理数据缓存",
-    "impact": "不会修改定位权限；后续使用地图服务时可能重新下载。"
-  },
-  "system.gtk-icon-cache": {
-    "name": "GTK 图标缓存",
-    "description": "GTK 生成的图标预览缓存",
-    "impact": "已安装的图标主题会保留；需要时会重新生成。"
-  },
-  "system.help-cache": {
-    "name": "macOS 帮助缓存",
-    "description": "macOS 帮助中心使用的下载内容和搜索数据",
-    "impact": "不会删除帮助设置；下次打开帮助中心时可能重新加载。"
-  },
-  "system.ios-firmware-downloads": {
-    "name": "旧的 iPhone 和 iPad 固件下载",
-    "description": "设备更新专用下载目录中超过七天的固件包，不包含设备备份",
-    "impact": "以后更新或恢复设备可能需要重新下载固件。设备更新或恢复期间请勿清理"
-  },
-  "system.old-diagnostic-logs": {
-    "name": "旧的诊断日志",
-    "description": "超过 7 天未修改的用户级应用日志与崩溃诊断报告",
-    "impact": "只清理历史诊断信息，不影响应用数据；近期日志会保留用于排查问题。"
-  },
-  "system.parsecd-cache": {
-    "name": "系统建议索引缓存",
-    "description": "macOS 智能建议服务生成的临时索引缓存",
-    "impact": "不会删除个人文件；系统会根据使用情况重新生成索引。"
-  },
-  "system.quicklook-cache": {
-    "name": "QuickLook 预览缓存",
-    "description": "访达快速预览生成的缩略图与临时预览内容",
-    "impact": "不会删除原文件；首次重新预览时可能需要短暂生成缩略图。"
   },
   "system.stale-partial-downloads": {
     "name": "过期的未完成下载",

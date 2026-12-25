@@ -164,11 +164,15 @@ mod tests {
     fn windows_catalog_restores_legacy_rules_and_classifies_them_into_tiers() {
         let rules = registry().expect("the Windows catalog must compile");
 
+        // 199 of the 253 legacy cc.* rules remain active; 54 dead/discontinued or
+        // unsafe legacy rules were retired to backup on 2026-12-25 (37 rules whose
+        // roots were all system-protected and never scanned, plus obsolete apps and
+        // rules with unsafe targets such as WebCache transaction logs).
         let legacy: Vec<_> = rules.iter().filter(|rule| rule.id.starts_with("cc.")).collect();
         assert_eq!(
             legacy.len(),
-            253,
-            "all legacy cc.* rules must be restored into the catalog"
+            199,
+            "expected 199 retained legacy cc.* rules after retiring the 54 useless rules"
         );
         assert!(rules.iter().any(|rule| rule.id == "dev.copilot-cli-cache"));
         assert!(rules.iter().any(|rule| rule.id == "app.obs-diagnostic-cache"));
@@ -213,11 +217,14 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing rule {id}"))
         };
 
-        // Rules whose every root is system-protected stay in the catalog for
-        // review but have no effective roots: they never scan or count bytes.
-        let system_only = rule("cc.java-3");
-        assert!(system_only.roots.is_empty());
-        assert_eq!(system_only.impact, crate::cleanup::CleanupImpact::Permanent);
+        // Retired rules (including rules with only system-protected roots) never
+        // enter the active catalog and never scan or count bytes.
+        for retired in ["cc.java-3", "cc.windows-log-files-6", "cc.daemon-tools-2"] {
+            assert!(
+                !rules.iter().any(|rule| rule.id == retired),
+                "retired rule must not be active: {retired}"
+            );
+        }
 
         // Tier 1: historical diagnostic logs keep their file gate and gain a
         // 30-day retention gate; they participate in default selection.
@@ -248,7 +255,7 @@ mod tests {
             MatcherSpec::AllOf(items)
                 if items.iter().any(|item| matches!(item, MatcherSpec::OlderThanDays(days) if *days >= 30))
         ));
-        for id in ["cc.pdfcreator-4", "cc.daemon-tools-2", "cc.nitro-pro-9-1"] {
+        for id in ["cc.pdfcreator-4", "cc.nitro-pro-9-1", "cc.kingsoft-office-2013-3"] {
             assert_eq!(
                 rule(id).impact,
                 crate::cleanup::CleanupImpact::Permanent,

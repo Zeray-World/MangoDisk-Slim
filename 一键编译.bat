@@ -2,22 +2,22 @@
 chcp 936 >nul
 setlocal EnableExtensions
 rem ============================================================
-rem  MangoDisk ç²¾ç®€ç‰ˆ â€”â€” ä¸€é”®é‡æ–°ç¼–è¯‘
+rem  MangoDisk ¾«¼ò°æ ¡ª¡ª Ò»¼üÖØĞÂ±àÒë
 rem
-rem  ä¸ºä»€ä¹ˆè¦ç»•ä¸€åœˆï¼šMinGW çš„é“¾æ¥å™¨å¤„ç†ä¸äº†ä¸­æ–‡è·¯å¾„ï¼Œ
-rem  æ‰€ä»¥å¿…é¡»æŠŠæºç å¤åˆ¶åˆ°çº¯è‹±æ–‡ç›®å½•é‡Œç¼–è¯‘ï¼Œç¼–è¯‘å®Œå†æŠŠ exe æ‹·å›æ¥ã€‚
-rem  è¿™ä¸ªè„šæœ¬è‡ªåŠ¨å®Œæˆå…¨éƒ¨æ­¥éª¤ã€‚
+rem  ÎªÊ²Ã´ÒªÈÆÒ»È¦£ºMinGW µÄÁ´½ÓÆ÷´¦Àí²»ÁËÖĞÎÄÂ·¾¶£¬
+rem  ËùÒÔ±ØĞë°ÑÔ´Âë¸´ÖÆµ½´¿Ó¢ÎÄÄ¿Â¼Àï±àÒë£¬±àÒëÍêÔÙ°Ñ exe ¿½»ØÀ´¡£
+rem  Õâ¸ö½Å±¾×Ô¶¯Íê³ÉÈ«²¿²½Öè¡£
 rem
-rem  æ¢ç¨‹åºå›¾æ ‡ï¼šæ›¿æ¢ src\script.icoï¼Œç„¶ååŒå‡»æœ¬è„šæœ¬ã€‚
+rem  »»³ÌĞòÍ¼±ê£ºÌæ»» src\script.ico£¬È»ºóË«»÷±¾½Å±¾¡£
 rem ============================================================
 
 set "ROOT=%~dp0"
 set "USE_MDTOOL=0"
 
-rem å·¥å…·é“¾ï¼šä¼˜å…ˆç”¨æœ¬æœºçº¦å®šçš„ C:\mdtoolï¼›æ²¡æœ‰å°±ç”¨ PATH ä¸Šçš„ cargo / gcc
+rem ¹¤¾ßÁ´£ºÓÅÏÈÓÃ±¾»úÔ¼¶¨µÄ C:\mdtool£»Ã»ÓĞ¾ÍÓÃ PATH ÉÏµÄ cargo / gcc
 if exist "C:\mdtool\cargo\bin\cargo.exe" if exist "C:\mdtool\mingw\mingw64\bin\gcc.exe" if exist "C:\mdtool\rustup\toolchains" set "USE_MDTOOL=1"
 
-rem çº¯è‹±æ–‡å·¥ä½œç›®å½•ï¼šæ”¾åœ¨ç”¨æˆ·ç›®å½•ä¸‹ï¼Œä¸éœ€è¦å†™ C ç›˜æ ¹ç›®å½•æƒé™
+rem ´¿Ó¢ÎÄ¹¤×÷Ä¿Â¼£º·ÅÔÚÓÃ»§Ä¿Â¼ÏÂ£¬²»ĞèÒªĞ´ C ÅÌ¸ùÄ¿Â¼È¨ÏŞ
 if "%LOCALAPPDATA%"=="" (
   set "SRC=C:\mdsrc"
   set "TARGET=C:\mdbuild-target"
@@ -31,37 +31,37 @@ if "%LOCALAPPDATA%"=="" (
 )
 
 echo.
-echo [1/6] æ£€æŸ¥å·¥å…·é“¾...
+echo [1/6] ¼ì²é¹¤¾ßÁ´...
 if "%USE_MDTOOL%"=="1" goto tool_ok
 where cargo >nul 2>nul
 if errorlevel 1 goto no_tool
 where gcc >nul 2>nul
 if errorlevel 1 (
-  echo   ä½¿ç”¨ PATH ä¸Šçš„ Rust å·¥å…·é“¾
+  echo   Ê¹ÓÃ PATH ÉÏµÄ Rust ¹¤¾ßÁ´
 ) else (
-  echo   ä½¿ç”¨ PATH ä¸Šçš„ Rust ä¸ GCC å·¥å…·é“¾
+  echo   Ê¹ÓÃ PATH ÉÏµÄ Rust Óë GCC ¹¤¾ßÁ´
 )
 goto tool_done
 
 :tool_ok
-echo   å·¥å…·é“¾å°±ç»ªï¼šC:\mdtool
+echo   ¹¤¾ßÁ´¾ÍĞ÷£ºC:\mdtool
 
 :tool_done
 echo.
-echo [2/6] åŒæ­¥ç¨‹åºå›¾æ ‡...
+echo [2/6] Í¬²½³ÌĞòÍ¼±ê...
 if not exist "%ROOT%src\script.ico" goto no_icon
 copy /y "%ROOT%src\script.ico" "%ROOT%src\src-tauri\icons\icon.ico" >nul
 if errorlevel 1 goto fail_icon
-echo   å·²ä½¿ç”¨ src\script.ico ä½œä¸º exe å›¾æ ‡
+echo   ÒÑÊ¹ÓÃ src\script.ico ×÷Îª exe Í¼±ê
 goto icon_done
 
 :no_icon
-echo   [æç¤º] æ²¡æ‰¾åˆ° src\script.icoï¼Œæ²¿ç”¨ç°æœ‰å›¾æ ‡
+echo   [ÌáÊ¾] Ã»ÕÒµ½ src\script.ico£¬ÑØÓÃÏÖÓĞÍ¼±ê
 
 :icon_done
 
 echo.
-echo [3/6] æ„å»ºå‰ç«¯ç•Œé¢...
+echo [3/6] ¹¹½¨Ç°¶Ë½çÃæ...
 cd /d "%ROOT%src"
 if not exist node_modules (
   call pnpm install --ignore-scripts
@@ -71,12 +71,12 @@ call pnpm build:frontend
 if errorlevel 1 goto fail_frontend
 
 echo.
-echo [4/6] åŒæ­¥æºç åˆ°è‹±æ–‡è·¯å¾„ %SRC% ...
+echo [4/6] Í¬²½Ô´Âëµ½Ó¢ÎÄÂ·¾¶ %SRC% ...
 robocopy "%ROOT%src" "%SRC%" /MIR /XD node_modules .git /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 goto fail_copy
 
 echo.
-echo [5/6] ç¼–è¯‘ä¸»ç¨‹åºï¼ˆé¦–æ¬¡çº¦ 15-25 åˆ†é’Ÿï¼Œä¹‹å 1-3 åˆ†é’Ÿï¼‰...
+echo [5/6] ±àÒëÖ÷³ÌĞò£¨Ê×´ÎÔ¼ 15-25 ·ÖÖÓ£¬Ö®ºó 1-3 ·ÖÖÓ£©...
 if "%USE_MDTOOL%"=="1" (
   set "RUSTUP_HOME=C:\mdtool\rustup"
   set "CARGO_HOME=C:\mdtool\cargo"
@@ -88,47 +88,47 @@ cargo build --release -p mangodisk --features tauri/custom-protocol
 if errorlevel 1 goto fail_cargo
 
 echo.
-echo [6/6] å¤åˆ¶å¯æ‰§è¡Œæ–‡ä»¶...
+echo [6/6] ¸´ÖÆ¿ÉÖ´ĞĞÎÄ¼ş...
 if not exist "%TARGET%\release\MangoDisk.exe" goto fail_missing
-copy /y "%TARGET%\release\MangoDisk.exe" "%ROOT%MangoDisk-ç²¾ç®€ç‰ˆ.exe" >nul
+copy /y "%TARGET%\release\MangoDisk.exe" "%ROOT%MangoDisk-¾«¼ò°æ.exe" >nul
 echo.
-echo   å®Œæˆï¼š%ROOT%MangoDisk-ç²¾ç®€ç‰ˆ.exe
+echo   Íê³É£º%ROOT%MangoDisk-¾«¼ò°æ.exe
 echo.
 pause
 exit /b 0
 
 :no_tool
-echo   [å¤±è´¥] æ‰¾ä¸åˆ°å·¥å…·é“¾ï¼šæ—¢æ²¡æœ‰ C:\mdtoolï¼ŒPATH é‡Œä¹Ÿæ²¡æœ‰ cargoã€‚
-echo   è¯¦è§ ä½¿ç”¨è¯´æ˜.md çš„â€œç¯å¢ƒé‡å»ºâ€ä¸€èŠ‚ã€‚
+echo   [Ê§°Ü] ÕÒ²»µ½¹¤¾ßÁ´£º¼ÈÃ»ÓĞ C:\mdtool£¬PATH ÀïÒ²Ã»ÓĞ cargo¡£
+echo   Ïê¼û Ê¹ÓÃËµÃ÷.md µÄ¡°»·¾³ÖØ½¨¡±Ò»½Ú¡£
 pause
 exit /b 1
 
 :fail_icon
-echo   [å¤±è´¥] å¤åˆ¶å›¾æ ‡å¤±è´¥ï¼Œè¯·ç¡®è®¤ src\script.ico æ˜¯å¯ç”¨çš„ .ico æ–‡ä»¶ã€‚
+echo   [Ê§°Ü] ¸´ÖÆÍ¼±êÊ§°Ü£¬ÇëÈ·ÈÏ src\script.ico ÊÇ¿ÉÓÃµÄ .ico ÎÄ¼ş¡£
 pause
 exit /b 1
 
 :fail_pnpm
-echo   [å¤±è´¥] pnpm install å‡ºé”™ï¼Œè¯·ç¡®è®¤å·²å®‰è£… Node.js ä¸ pnpmã€‚
+echo   [Ê§°Ü] pnpm install ³ö´í£¬ÇëÈ·ÈÏÒÑ°²×° Node.js Óë pnpm¡£
 pause
 exit /b 1
 
 :fail_frontend
-echo   [å¤±è´¥] å‰ç«¯æ„å»ºå¤±è´¥ï¼Œè¯·æŸ¥çœ‹ä¸Šé¢çš„æŠ¥é”™ã€‚
+echo   [Ê§°Ü] Ç°¶Ë¹¹½¨Ê§°Ü£¬Çë²é¿´ÉÏÃæµÄ±¨´í¡£
 pause
 exit /b 1
 
 :fail_copy
-echo   [å¤±è´¥] æºç å¤åˆ¶åˆ° %SRC% å¤±è´¥ï¼Œè¯·æ£€æŸ¥æƒé™ã€‚
+echo   [Ê§°Ü] Ô´Âë¸´ÖÆµ½ %SRC% Ê§°Ü£¬Çë¼ì²éÈ¨ÏŞ¡£
 pause
 exit /b 1
 
 :fail_cargo
-echo   [å¤±è´¥] Rust ç¼–è¯‘å¤±è´¥ï¼Œè¯·æŸ¥çœ‹ä¸Šé¢çš„æŠ¥é”™ã€‚
+echo   [Ê§°Ü] Rust ±àÒëÊ§°Ü£¬Çë²é¿´ÉÏÃæµÄ±¨´í¡£
 pause
 exit /b 1
 
 :fail_missing
-echo   [å¤±è´¥] æ²¡æœ‰æ‰¾åˆ°ç¼–è¯‘äº§ç‰© %TARGET%\release\MangoDisk.exe
+echo   [Ê§°Ü] Ã»ÓĞÕÒµ½±àÒë²úÎï %TARGET%\release\MangoDisk.exe
 pause
 exit /b 1

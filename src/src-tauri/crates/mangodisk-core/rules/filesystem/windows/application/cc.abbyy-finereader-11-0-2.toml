@@ -1,11 +1,10 @@
-# Additional cleanup rule for MangoDisk.
 id = "cc.abbyy-finereader-11-0-2"
 schema_version = 3
-rule_version = 2
-impact = "rebuild"
+rule_version = 3
 platform = "windows"
 category = "application"
 risk = "safe"
+impact = "rebuild"
 default_selected = false
 recommended_selected = true
 required_stopped_processes = []
@@ -19,6 +18,7 @@ template = "${program_data}/ABBYY/Bonus.ScreenshotReader/11.00"
 [matcher]
 kind = "allOf"
 items = [
+  { kind = "fileOnly" },
   { kind = "nameGlob", values = ["*.thumbnail"] },
   { kind = "maxDepth", depth = 1 },
 ]
@@ -32,3 +32,5 @@ lifecycle = "verified"
 evidence = "Restored legacy rule classified as tier-2 rebuildable cache: original cache root and matcher kept; rebuildable content only, recent state kept outside the root."
 verified_at = "2026-12-22"
 verified_platform = "windows"
+references = [
+]

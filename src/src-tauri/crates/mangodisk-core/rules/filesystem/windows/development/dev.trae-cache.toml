@@ -1,0 +1,37 @@
+id = "dev.trae-cache"
+schema_version = 3
+rule_version = 1
+platform = "windows"
+category = "development"
+risk = "safe"
+impact = "rebuild"
+default_selected = false
+recommended_selected = true
+required_stopped_processes = ["Trae.exe", "Trae CN.exe"]
+
+[[applicability]]
+kind = "anyRootExists"
+
+[[roots]]
+template = "${roaming_app_data}"
+kind = "childDirectories"
+child_names = ["Trae", "Trae CN"]
+suffixes = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "GraphiteDawnCache"]
+
+[matcher]
+kind = "all"
+
+[execution]
+kind = "deleteMatchingContents"
+requires_app_close = true
+
+[verification]
+lifecycle = "verified"
+evidence = "Local Trae CN install confirms Cache, Code Cache, GPUCache and Dawn caches in %APPDATA%/Trae CN; official forum documents %APPDATA%/Trae. Only pure cache leaves; ModularData chat DBs, settings, storage and logs stay out."
+verified_at = "2026-12-25"
+verified_platform = "windows"
+references = [
+  "https://forum.trae.cn/t/topic/17676",
+  "https://forum.trae.cn/t/topic/17964/35",
+  "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md",
+]

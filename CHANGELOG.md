@@ -1,5 +1,48 @@
 # 更新日志（CHANGELOG）
 
+## 2026-12-25 · 低代价规则扩充、无效规则精简与真全选
+
+> Windows 声明式规则由 373 条调整为 **326 条正式生效规则**（一级无感 66 / 二级常规 116 / 三级深度 144）。54 条无用旧规则完整移入备份目录，不物理销毁；全选按钮按用户要求改为真全选（含永久删除项），执行前风险确认弹窗作为兜底。
+
+### 新增低代价规则（7 条，均通过全选代价验证）
+- `dev.trae-cache`：Trae / Trae CN 纯 Chromium 渲染/GPU 缓存（二级 rebuild，推荐常规项，排除 ModularData 对话库、WebStorage 等）。
+- `dev.trae-diagnostic-logs`：Trae / Trae CN 的 `logs` 下 30 天 `.log` 与 `.alaudalog`（一级无感）。
+- `dev.qoder-diagnostic-logs`：`com.qoder.app.stable` 与 `com.qodercn.app.stable` 的 `logs` 下 30 天 `.log`（一级无感；本机实测数据根目录，Qoder 渲染缓存因无纯 Cache 目录边界未加）。
+- `browser.qq-browser-cache`：`%localappdata%/Tencent/QQBrowser/User Data` 纯 Chromium 缓存（二级 rebuild）。
+- `browser.cent-browser-cache`：`%localappdata%/CentBrowser/User Data` 纯 Chromium 缓存（二级 rebuild；主程序名同为 `chrome.exe`，不做进程门控以免误拦 Chrome，锁定文件自动跳过）。
+- `dev.npm-diagnostic-logs`：npm `_logs` 下 30 天 `.log`（不含 `-timing.json`，一级无感）。
+- `dev.gradle-diagnostic-logs`：`~/.gradle/daemon` 下 30 天 `.log`（Gradle 官方文档确认目录用途且自带 14 天清理机制，一级无感）。
+
+### 淘汰并备份的 54 条旧 `cc.*` 规则
+- **37 条死规则**：根目录全部在 `%SystemRoot%`/`%ProgramFiles%` 下、Core 解析即丢弃、永不扫描。
+- **17 条补充淘汰**：AIM×2、MySpace IM、ooVoo、MusicMatch Jukebox、Zune、Google Calendar Sync、Picasa×4、iMesh、Xfire、GFWLive（`cc.game-explorer`）、Skype for Desktop（2025-05 退役）等停服条目；外加 `cc.daemon-tools-2`（实际删 `imagecatalog.xml` 镜像目录而非日志）与 `cc.windows-log-files-6`（一级默认勾选且无 `maxDepth`，本机实测会命中 `WebCache/V01.log` ESE 事务日志）。
+- 所有 54 条原文件备份于 `旧版本备份/2026-12-25-无效与停用规则备份/` 并附 `manifest.json`（含原因与 SHA-256）及原 `rule-text.ts` 备份，同步移除对应文案。
+
+### 边界收紧与去重
+- **一级无感规则全部带 `fileOnly`**（新增 Rust 测试 `unnoticeable_rules_match_only_bounded_files` 防回归）；保留的旧 `cc.*` 一级规则全部补 `maxDepth`（≤3）并剔除非日志通配（`*.xml`/`*.bak`/`*.old` 等）。
+- **11 条非纯日志一级规则降为三级 `permanent`**（`.dmp`/`*.pkg`/`*.xml`/非日志目录 `*.txt`）：不默认勾选、执行前风险确认。
+- **97 条三级 `nameGlob`/`extensionIn` 旧规则补 `fileOnly`**，避免误删以 `.log` 等命名的目录。
+- `dev.npm-cache` 匹配器排除 `_logs` 路径段；`dev.gradle-cache` 移除 `daemon` 根，与新增日志规则完全去重。
+- 文案修正：`app.chatgpt-cache` 显示名改为「Codex 桌面端渲染缓存」（18 个根实测全在 Codex MSIX 包内，ID 不变以兼容测试）；`cc.windows-error-reporting` 写明含 `ReportQueue` 30 天前历史报告；README 中回收站「需重建」过时描述更正（代码统一分级表本就将回收站与旧系统安装定为 `permanent`）。
+
+### 全选交互调整
+- 「全选本页」（`eligibleForSelectAll`）改为**真全选**：勾选当前列表所有可选规则（含 `redownload`/`offline`/`permanent`），执行前风险汇总确认弹窗照常触发；保守选择请用「仅选无感项」。按钮 tooltip、单测与文档同步更新。
+
+### 仅兼容 Windows：移出非 Windows 规则
+- 移出并完整备份 `rules/filesystem/macos`（134 条）、`rules/filesystem/linux`（27 条）及仅支持 macOS 的 `project-artifacts/cocoapods.toml`（1 条），合计 **162 条非 Windows 规则**（原文件保存在 `旧版本备份/2026-12-25-非Windows规则精简备份/`）。此前 `build.rs` 会把它们全部嵌进 Windows EXE 并在每次构建与运行时加载校验；移出后嵌入规则库只剩 Windows 规则与 Windows 可用构建产物规则（共 356 个 TOML）。
+- `rule-text.ts` 同步清理 95 条仅属于非 Windows 规则的孤立文案（保留 4 个 `special.xcode`/`macos` 兜底标签防止回退预览缺名）；相关跨平台测试改为仅断言 Windows 规则边界（保留 Windows 文件保护测试），移除 1 条纯 macOS 规则测试。全量核心测试 942 通过 / 0 失败。
+
+### Bug 修复：「仅选无感项」勾选逻辑
+- **位置**：`src/src/mini/result-stage.vue`（`selectTier`）与 `src/src/App.vue`（`selectMany`）。
+- **触发条件**：① 先点「全选本页」（或手动勾选了深度清理项），再点「仅选无感项」；② 顶部等级筛选停留在「二级/三级」或筛选结果里无无感项时点击「仅选无感项」。
+- **原后果**：① `selectMany` 只做增量添加，`仅选无感项` 不会取消已勾选的永久删除项，用户以为只剩无感项再点清理会造成误删；② 在等级筛选下 `rulesInTier(selectableListed, 1)` 算出空列表，按钮点击完全没反应。
+- **最小改法**：`selectMany` 新增可选参数 `replace = false`（默认 `false` 不影响其他调用）；「仅选无感项」改为从 `selectableNowRules` 取一级项并以 `replace = true` 替换当前勾选；「选择常规项」逻辑保持不变。
+- **验证结果**：node 复现脚本修复前复现两个问题（永久项 `STILL SELECTED`、筛选下选中数 `0`），修复后 3 项断言全部通过；前端 `node --test` 12/12 通过、`vue-tsc` 类型检查通过；已重新编译 Release EXE（`一键编译.bat` 退出码 0）。
+
+### 编译脚本与自检工具修复
+- 修复 `一键编译.bat` 文件本体为 UTF-8（且 LF 换行）却声明 `chcp 936` 导致中文 CMD 按 GBK 解析乱码、`goto` 标签错位误跳失败分支的问题：原文件备份至 `旧版本备份/一键编译-UTF8原版备份.bat`，批处理转为 GBK + CRLF。
+- 新增 `规则自检工具/`（`check_rules.py` + `一键规则自检.bat` + `说明.md`）：纯 Python 标准库、只读、路径全相对，一键检查死规则、一级无感边界、文案双向一致与淘汰备份哈希。
+
 ## 2026-12-22 · 清理规则安全重构、三级清理与无感清理增强
 
 > Windows 声明式规则最终 **373 条**：一级 · 无感清理 75 条（默认勾选，保留 ≥30 天）/ 二级 · 常规清理 117 条 / 三级 · 深度清理 181 条（执行前风险确认）。系统专用清理器与项目构建产物清理器保持不变。
