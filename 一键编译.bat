@@ -64,9 +64,11 @@ echo.
 echo [3/6] 构建前端界面...
 cd /d "%ROOT%src"
 if not exist node_modules (
-  call pnpm install --ignore-scripts
+  call pnpm install --frozen-lockfile --ignore-scripts
   if errorlevel 1 goto fail_pnpm
 )
+call pnpm check:frontend
+if errorlevel 1 goto fail_frontend
 call pnpm build:frontend
 if errorlevel 1 goto fail_frontend
 
@@ -84,7 +86,7 @@ if "%USE_MDTOOL%"=="1" (
 )
 set "CARGO_TARGET_DIR=%TARGET%"
 cd /d "%SRC%"
-cargo build --release -p mangodisk --features tauri/custom-protocol
+cargo build --locked --release -p mangodisk --features tauri/custom-protocol
 if errorlevel 1 goto fail_cargo
 
 echo.

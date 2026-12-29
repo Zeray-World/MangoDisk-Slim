@@ -4,7 +4,7 @@
 # are not selected by age alone.
 id = "system.user-temp"
 schema_version = 3
-rule_version = 2
+rule_version = 3
 platform = "windows"
 category = "system"
 risk = "safe"
@@ -23,7 +23,7 @@ kind = "allOf"
 items = [
   { kind = "fileOnly" },
   { kind = "olderThan", days = 7 },
-  { kind = "extensionIn", values = ["tmp", "temp", "cache", "old", "log", "dmp"] },
+  { kind = "extensionIn", values = ["tmp", "temp", "cache", "old", "log"] },
   { kind = "not", item = { kind = "nameGlob", values = ["~$*"] } },
   { kind = "not", item = { kind = "pathSegmentIn", values = ["AutoRecovery", "Recovery", "PendingRenames", "Backup"] } },
 ]
@@ -34,7 +34,7 @@ requires_app_close = false
 
 [verification]
 lifecycle = "verified"
-evidence = "Root is the OS temp directory; Core rejects TEMP/TMP values resolving to the profile, personal folders, drive roots or protected system locations and skips links. Only temp files older than 7 days match; Office recovery and installer files are excluded."
+evidence = "Core checks the OS temp path and rejects personal, drive or system roots. Only listed temporary extensions older than 7 days qualify. Crash dumps, recovery folders, links and installer files are excluded."
 verified_at = "2026-12-22"
 verified_platform = "windows"
 references = ["https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppathw"]

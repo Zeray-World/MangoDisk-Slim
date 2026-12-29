@@ -549,10 +549,39 @@ mod tests {
     #[test]
     fn declarative_sources_auto_register_without_rust_placeholders() {
         let specs = load_current_platform().expect("embedded rules must pass runtime validation");
-        assert!(!specs.is_empty());
+        let embedded = parse_catalog(EMBEDDED_DECLARATIVE_RULE_SOURCES).unwrap();
+        let mut expected = embedded
+            .iter()
+            .filter(|entry| entry.rule.platform == current_source_platform())
+            .map(|entry| entry.rule.id.as_str())
+            .collect::<Vec<_>>();
+        let mut actual = specs.iter().map(|rule| rule.id.as_str()).collect::<Vec<_>>();
+        expected.sort_unstable();
+        actual.sort_unstable();
+        assert_eq!(actual, expected);
         assert!(specs
             .iter()
             .all(|rule| !rule.verification.evidence.is_empty()));
+    }
+
+    // Slim ships the Windows catalog only. Validate it even on non-Windows builders.
+    #[test]
+    fn embedded_windows_rules_keep_selection_and_recommendation_boundaries() {
+        let parsed = parse_catalog(EMBEDDED_DECLARATIVE_RULE_SOURCES).unwrap();
+        let mut safe_apps = 0;
+        for rule in parsed.iter().map(|entry| &entry.rule) {
+            assert_eq!(rule.platform, SourcePlatform::Windows);
+            assert!(!rule.verification.evidence.trim().is_empty());
+            if rule.default_selected {
+                assert_eq!(rule.risk, SourceRisk::Safe);
+                assert_eq!(rule.impact, Some(SourceImpact::Unnoticeable));
+            }
+            if rule.category == SourceCategory::Application && rule.risk == SourceRisk::Safe {
+                safe_apps += 1;
+                assert!(rule.recommended_selected.unwrap_or(rule.default_selected));
+            }
+        }
+        assert!(safe_apps > 0);
     }
 
     #[test]

@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 import type {
   CleanupExecutionProgress,
+  CleanupResult,
   CleanupImpact,
   PresentedCleanupResult,
   PresentedCleanupScanResult,
@@ -13,10 +14,11 @@ import { STANDARD_CLEANUP_SCAN_SCOPE, type CleanupScanScope } from '@/lib/models
 import type { TraversalProgress } from '@/lib/models/presentation/progress';
 import type { VolumeInfo } from '@/lib/models/storage/volume';
 import { CleanupService } from '@/lib/services/cleanup/cleanup-service';
-import type { ApplicationCloseBatchResult } from '@/lib/models/applications/application-close';
 import { cleanupResult, snapshot } from '@/lib/utils/cleanup/cleanup-rule-text';
 import { needsRiskConfirm } from '@/mini/cleanup-impact';
 import { buildCloseAppItems, type CloseAppItem } from '@/mini/close-apps';
+import { requestSources, scopedRule, type SourceLimits } from '@/mini/source-scope';
+import MdPreview from '@/mini/md-preview.vue';
 import CleanStage from '@/mini/clean-stage.vue';
 import CustomStage from '@/mini/custom-stage.vue';
 import type { FeatureEntry } from '@/mini/features';
@@ -98,6 +100,10 @@ const expectedCleanBytes = ref(0);
 const cleanRuleNames = ref<Record<string, string>>({});
 const result = ref<PresentedCleanupResult | null>(null);
 const selected = ref(new Set<string>());
+const sourceLimits = ref<SourceLimits>({});
+const previewing = ref(false);
+const previewReport = ref<CleanupResult | null>(null);
+const scopedRules = computed(() => (scan.value?.rules ?? []).map(rule => scopedRule(rule, sourceLimits.value)));
 const error = ref('');
 const elevated = ref(false);
 const elevating = ref(false);
@@ -126,6 +132,7 @@ const starReminderIcon = ref<string | null>(null);
 // Pre-clean application close checklist: rules stay pending until the user
 // decides which running applications they are willing to close.
 const closeItems = ref<CloseAppItem[] | null>(null);
+const confirmForce = ref(false);
 const pendingCleanRuleIds = ref<string[]>([]);
 const closeBusy = ref(false);
 // Risk summary shown before anything with a non-trivial consequence runs.
@@ -158,6 +165,7 @@ const disabledRuleIds = computed(() => {
 const activeCustomRules = computed(() => customRules.value.filter(rule => rule.enabled));
 
 const busy = (): boolean =>
+  previewing.value || previewReport.value !== null ||
   phase.value === 'scanning' ||
   phase.value === 'cleaning' ||
   closeBusy.value ||
@@ -303,6 +311,7 @@ async function startScan(): Promise<void> {
       ...presented,
       rules: presented.rules.filter(rule => !disabledRuleIds.value.has(rule.ruleId)),
     };
+    sourceLimits.value = {};
     scan.value = visible;
     // Rules that need their application closed stay unchecked by default:
     // selecting them opens the close-application checklist before cleaning.
@@ -366,14 +375,80 @@ function selectMany(ruleIds: string[], value: boolean, replace = false): void {
   selected.value = next;
 }
 
+function limitSources(ruleId: string, paths: string[] | null) {
+  if (busy()) return;
+  const rule = scan.value?.rules.find(item => item.ruleId === ruleId);
+  if (!rule?.selectable || (!elevated.value && adminRequiredSet.value.has(ruleId))) return;
+  if (paths === null) {
+    delete sourceLimits.value[ruleId];
+    return;
+  }
+  if (paths.some(path => !rule.sources.some(source => source.path === path && !source.blockReason))) return;
+  if (paths.length) sourceLimits.value[ruleId] = paths;
+  else delete sourceLimits.value[ruleId];
+  selectMany([ruleId], paths.length > 0);
+}
+
+function executionScope(): CleanupScanScope {
+  return customScanRules.value.length
+    ? {
+        mode: 'custom', includeStandardRules: true,
+        rules: customScanRules.value, scanId: customScanId.value ?? undefined,
+      }
+    : STANDARD_CLEANUP_SCAN_SCOPE;
+}
+
+function selectedIds(): string[] {
+  return scopedRules.value.filter(rule =>
+    selected.value.has(rule.ruleId) && rule.available && rule.selectable && rule.bytes > 0 &&
+    rule.status !== 'excluded' && (elevated.value || !adminRequiredSet.value.has(rule.ruleId))
+  ).map(rule => rule.ruleId);
+}
+
+async function previewClean() {
+  if (busy()) return;
+  const ids = selectedIds();
+  if (!ids.length) return;
+  error.value = '';
+  previewing.value = true;
+  cleanRuleNames.value = Object.fromEntries(scopedRules.value.map(rule => [rule.ruleId, rule.name]));
+  try {
+    const report = await CleanupService.execute(
+      ids, requestSources(ids, sourceLimits.value), true, executionScope(), crypto.randomUUID()
+    );
+    if (report.dryRun) previewReport.value = report;
+    else error.value = '未收到有效的预演结果，请重新扫描。';
+  } catch (failure) {
+    error.value = describeError(failure);
+  } finally {
+    previewing.value = false;
+  }
+}
+
+async function stopPreview() {
+  if (!previewing.value || canceling.value) return;
+  canceling.value = true;
+  try {
+    await CleanupService.cancelExecution();
+  } catch (failure) {
+    error.value = describeError(failure);
+  } finally {
+    canceling.value = false;
+  }
+}
+
 async function startClean(): Promise<void> {
   if (busy() || !selected.value.size) return;
-  const cleanable = [...selected.value].filter(
-    ruleId => elevated.value || !adminRequiredSet.value.has(ruleId)
-  );
+  const cleanable = selectedIds();
+  try {
+    requestSources(cleanable, sourceLimits.value);
+  } catch (failure) {
+    error.value = describeError(failure);
+    return;
+  }
   if (!cleanable.length) return;
   error.value = '';
-  const risky = (scan.value?.rules ?? []).filter(
+  const risky = scopedRules.value.filter(
     rule => cleanable.includes(rule.ruleId) && needsRiskConfirm(rule.impact)
   );
   if (risky.length) {
@@ -400,7 +475,7 @@ function cancelRisk(): void {
 async function proceedClean(cleanable: string[]): Promise<void> {
   if (!cleanable.length) return;
   error.value = '';
-  const selectedRules = (scan.value?.rules ?? []).filter(rule => cleanable.includes(rule.ruleId));
+  const selectedRules = scopedRules.value.filter(rule => cleanable.includes(rule.ruleId));
   // Rules that declare a close requirement are refused by Core while their
   // applications are running. Project artifact rules are excluded: their
   // optional close requirement targets Codex writers, not a cache owner.
@@ -423,7 +498,7 @@ async function executeClean(cleanable: string[]): Promise<void> {
   error.value = '';
   cleanCancelRequested.value = false;
   stopped.value = false;
-  const selectedRules = (scan.value?.rules ?? []).filter(rule => cleanable.includes(rule.ruleId));
+  const selectedRules = scopedRules.value.filter(rule => cleanable.includes(rule.ruleId));
   expectedCleanBytes.value = selectedRules.reduce((sum, rule) => sum + (rule.bytes || 0), 0);
   cleanRuleNames.value = Object.fromEntries(selectedRules.map(rule => [rule.ruleId, rule.name]));
   cleanRuleMeta.value = Object.fromEntries(
@@ -435,19 +510,11 @@ async function executeClean(cleanable: string[]): Promise<void> {
   phase.value = 'cleaning';
   execProgress.value = null;
   try {
-    const cleanScope: CleanupScanScope = customScanRules.value.length
-      ? {
-          mode: 'custom',
-          includeStandardRules: true,
-          rules: customScanRules.value,
-          scanId: customScanId.value ?? undefined,
-        }
-      : STANDARD_CLEANUP_SCAN_SCOPE;
     const raw = await CleanupService.executeWithProgress(
       cleanable,
-      [],
+      requestSources(cleanable, sourceLimits.value),
       false,
-      cleanScope,
+      executionScope(),
       crypto.randomUUID(),
       next => {
         execProgress.value = next;
@@ -471,44 +538,59 @@ async function executeClean(cleanable: string[]): Promise<void> {
   }
 }
 
-function cancelCloseApps(): void {
-  if (closeBusy.value) return;
+function resetCloseApps(): void {
   closeItems.value = null;
   pendingCleanRuleIds.value = [];
+  confirmForce.value = false;
+}
+
+function cancelCloseApps(): void {
+  if (!closeBusy.value) resetCloseApps();
 }
 
 async function confirmCloseApps(ruleIdsToClose: string[]): Promise<void> {
   const items = closeItems.value;
-  const pending = pendingCleanRuleIds.value;
   if (!items || closeBusy.value) return;
-  const closeableRuleIds = new Set(items.flatMap(item => item.ruleIds));
-  const requested = new Set(ruleIdsToClose);
-  const skipped = new Set([...closeableRuleIds].filter(ruleId => !requested.has(ruleId)));
-  const remaining = pending.filter(ruleId => !skipped.has(ruleId));
+  const listed = new Set(items.flatMap(item => item.ruleIds));
+  const requested = [...new Set(ruleIdsToClose)].filter(id => listed.has(id));
+  const remaining = pendingCleanRuleIds.value.filter(id => !listed.has(id) || requested.includes(id));
   error.value = '';
   closeBusy.value = true;
   try {
-    if (requested.size) {
-      try {
-        // Ask checked applications to exit first, then fall back to a verified
-        // force close for helpers that stayed behind.
-        let closed: ApplicationCloseBatchResult = await CleanupService.closeApplications(
-          [...requested],
-          'graceful'
-        );
-        if (closed.remainingProcessCount > 0) {
-          closed = await CleanupService.closeApplications([...requested], 'force');
+    if (requested.length) {
+      const mode = confirmForce.value ? 'force' : 'graceful';
+      const closed = await CleanupService.closeApplications(requested, mode);
+      if (closed.failedTargetCount || requested.some(id => !closed.targets.some(t => t.targetId === id))) {
+        error.value = '部分应用的退出状态无法确认。请手动关闭或取消勾选后重试。';
+        resetCloseApps();
+        return;
+      }
+      const stillRunning = closed.targets.filter(t => requested.includes(t.targetId) && t.remainingProcesses.length);
+      if (stillRunning.length || closed.remainingProcessCount) {
+        if (confirmForce.value || !stillRunning.length) {
+          error.value = '仍有应用运行，未开始清理。请保存工作后手动退出。';
+          resetCloseApps();
+          return;
         }
-      } catch {
-        // Closing is best effort. Execution still re-checks live processes and
-        // reports any rule whose application could not be stopped truthfully.
+        // A new checklist is intentionally empty. Never reuse consent to quit for force.
+        const targets = scopedRules.value.flatMap(rule => {
+          const target = stillRunning.find(t => t.targetId === rule.ruleId);
+          return target ? [{ ...rule, runningProcesses: target.remainingProcesses }] : [];
+        });
+        pendingCleanRuleIds.value = remaining;
+        confirmForce.value = true;
+        closeItems.value = buildCloseAppItems(targets, scan.value?.applicationCloseIdentities ?? []);
+        return;
       }
     }
+  } catch (failure) {
+    resetCloseApps();
+    error.value = '未开始清理。' + describeError(failure);
+    return;
   } finally {
     closeBusy.value = false;
-    closeItems.value = null;
-    pendingCleanRuleIds.value = [];
   }
+  resetCloseApps();
   if (!remaining.length) {
     error.value = '已保留所选应用，相关清理项本次跳过。';
     return;
@@ -710,6 +792,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
       v-else-if="phase === 'result' && scan"
       :scan="scan"
       :selected="selected"
+      :limits="sourceLimits"
+      @limit="limitSources"
+      @preview="previewClean"
       :busy="busy()"
       :icons="customIcons"
       :admin-required="adminRequiredRuleIds"
@@ -736,6 +821,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
 
     <p v-if="error && phase === 'result'" class="toast">{{ error }}</p>
 
+    <MdPreview
+      v-if="previewing || previewReport"
+      :report="previewReport"
+      :names="cleanRuleNames"
+      :cancelling="canceling"
+      @cancel="stopPreview"
+      @close="previewReport = null"
+    />
+
     <MdRiskConfirm
       v-if="riskItems"
       :rules="riskItems"
@@ -746,6 +840,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
 
     <MdCloseApps
       v-if="closeItems"
+      :key="confirmForce ? 'force' : 'graceful'"
+      :force="confirmForce"
       :items="closeItems"
       :busy="closeBusy"
       @confirm="confirmCloseApps"

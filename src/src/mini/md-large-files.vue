@@ -11,6 +11,8 @@ import {
   pickFolder,
   systemMountPoint,
 } from '@/mini/features';
+import type { PermanentDeleteBatchResult } from '@/lib/models/filesystem/permanent-delete';
+import MdDeleteReceipt from '@/mini/md-delete-receipt.vue';
 import MdFeatureShell from '@/mini/md-feature-shell.vue';
 import { formatBytes, formatCount } from '@/mini/presentation';
 
@@ -29,7 +31,7 @@ const presetBytes = ref(MINIMUMS[1]?.bytes ?? 104_857_600);
 const customMb = ref('');
 const minimum = computed(() => {
   const mb = Number(customMb.value);
-  return customMb.value.trim() && Number.isFinite(mb) && mb > 0
+  return String(customMb.value).trim() && Number.isFinite(mb) && mb > 0
     ? Math.floor(Math.max(50, mb) * 1024 * 1024)
     : presetBytes.value;
 });
@@ -41,11 +43,12 @@ const result = ref<LargeFilesResult | null>(null);
 const progress = ref<TraversalProgress | null>(null);
 const selected = ref(new Set<string>());
 const error = ref('');
-const message = ref('');
+const receipt = ref<PermanentDeleteBatchResult | null>(null);
 const confirmArmed = ref(false);
 let confirmTimer = 0;
 
-const busy = computed(() => scanning.value || deleting.value);
+const filtering = ref(false);
+const busy = computed(() => scanning.value || deleting.value || filtering.value);
 watch(busy, value => emit('busy', value));
 
 const entries = computed(() => result.value?.entries ?? []);
@@ -55,6 +58,38 @@ function resetConfirm() {
   confirmArmed.value = false;
   if (confirmTimer) window.clearTimeout(confirmTimer);
   confirmTimer = 0;
+}
+
+// A result is only actionable for the exact roots and mode that produced it.
+function invalidateResults() {
+  resetConfirm();
+  selected.value = new Set();
+  result.value = null;
+  receipt.value = null;
+  error.value = '';
+}
+
+watch([roots, mode], invalidateResults, { flush: 'sync' });
+watch(minimum, () => {
+  resetConfirm();
+  selected.value = new Set();
+  receipt.value = null;
+  error.value = '';
+}, { flush: 'sync' });
+
+const thresholdChanged = computed(() => !!result.value && result.value.minimumBytes !== minimum.value);
+async function applyFilter() {
+  if (busy.value || !result.value || !thresholdChanged.value) return;
+  const id = result.value.scanId;
+  invalidateResults();
+  filtering.value = true;
+  try {
+    result.value = await featureApi.largeFiles.filter(id, minimum.value);
+  } catch (failure) {
+    error.value = describeFeatureError(failure) + ' 请重新扫描。';
+  } finally {
+    filtering.value = false;
+  }
 }
 
 function choosePreset(bytes: number) {
@@ -108,13 +143,14 @@ function toggleAll() {
 async function scan() {
   if (busy.value) return;
   error.value = '';
-  message.value = '';
+  receipt.value = null;
   if (!roots.value.length) {
     error.value = '请先选择至少一个扫描位置（磁盘或文件夹）。';
     return;
   }
   resetConfirm();
   scanning.value = true;
+  result.value = null;
   progress.value = null;
   selected.value = new Set();
   try {
@@ -146,7 +182,7 @@ async function cancelScan() {
 }
 
 async function removeSelected() {
-  if (busy.value || !result.value || !selected.value.size) return;
+  if (busy.value || thresholdChanged.value || !result.value || !selected.value.size) return;
   if (!confirmArmed.value) {
     confirmArmed.value = true;
     confirmTimer = window.setTimeout(() => {
@@ -157,27 +193,19 @@ async function removeSelected() {
   }
   resetConfirm();
   error.value = '';
-  message.value = '';
+  receipt.value = null;
   deleting.value = true;
   const paths = [...selected.value];
   try {
     const deleted = await featureApi.largeFiles.deletePermanently(result.value.scanId, paths);
-    const removed = new Set(deleted.removedPaths);
-    const entriesLeft = entries.value.filter(entry => !removed.has(entry.path));
-    const totalBytes = entriesLeft.reduce((sum, entry) => sum + entry.bytes, 0);
-    result.value = {
-      ...result.value,
-      entries: entriesLeft,
-      returnedCount: entriesLeft.length,
-      totalCount: Math.max(0, result.value.totalCount - removed.size),
-      totalBytes,
-    };
+    receipt.value = deleted;
     selected.value = new Set();
-    message.value = `已永久删除 ${formatCount(deleted.removedPaths.length)} 个文件，释放 ${formatBytes(deleted.releasedBytes)}${
-      deleted.failed.length ? `；${deleted.failed.length} 项失败（可能被占用或无权限）` : ''
-    }。`;
+    // Only Core retains the entries beyond the 2,000-row display limit.
+    result.value = await featureApi.largeFiles.filter(result.value.scanId, minimum.value);
   } catch (failure) {
-    error.value = describeFeatureError(failure);
+    result.value = null;
+    selected.value = new Set();
+    error.value = describeFeatureError(failure) + ' 请重新扫描以核对结果。';
   } finally {
     deleting.value = false;
   }
@@ -224,7 +252,7 @@ onUnmounted(() => {
         v-for="preset in MINIMUMS"
         :key="preset.bytes"
         class="f-pill"
-        :class="{ active: !customMb.trim() && presetBytes === preset.bytes }"
+        :class="{ active: !String(customMb).trim() && presetBytes === preset.bytes }"
         :disabled="busy"
         @click="choosePreset(preset.bytes)"
       >
@@ -261,12 +289,17 @@ onUnmounted(() => {
 
     <template v-else>
       <p v-if="error" class="f-msg error">{{ error }}</p>
-      <p v-if="message" class="f-msg">{{ message }}</p>
+      <MdDeleteReceipt v-if="receipt" :receipt="receipt" />
 
-      <ul v-if="result" class="f-list">
+      <div v-if="thresholdChanged || filtering" class="f-empty">
+        <button class="f-btn" :disabled="busy" @click="applyFilter">
+          {{ filtering ? '正在筛选…' : '按新大小筛选已有结果' }}
+        </button>
+      </div>
+      <ul v-else-if="result" class="f-list">
         <li v-for="entry in entries" :key="entry.path" class="f-row">
           <label class="f-check">
-            <input type="checkbox" :checked="selected.has(entry.path)" @change="toggle(entry.path)" />
+            <input type="checkbox" :disabled="busy" :checked="selected.has(entry.path)" @change="toggle(entry.path)" />
             <span class="f-box" aria-hidden="true"></span>
           </label>
           <div class="f-text">
@@ -276,22 +309,22 @@ onUnmounted(() => {
           <span class="f-size">{{ formatBytes(entry.bytes) }}</span>
         </li>
         <li v-if="!entries.length" class="f-empty">
-          没有找到大于 {{ formatBytes(minimum) }} 的文件
+          没有找到大于或等于 {{ formatBytes(minimum) }} 的文件
         </li>
       </ul>
       <div v-else-if="!scanning" class="f-empty">
         选择磁盘或文件夹、设定最小体积后，点击「开始扫描」查找大文件
       </div>
-      <p v-if="result" class="f-note">
-        共 {{ formatCount(result.totalCount) }} 个文件，合计 {{ formatBytes(result.totalBytes) }}；永久删除后无法恢复。
+      <p v-if="result && !thresholdChanged" class="f-note">
+        已显示 {{ formatCount(result.returnedCount) }} / {{ formatCount(result.totalCount) }} 个文件，合计 {{ formatBytes(result.totalBytes) }}；永久删除后无法恢复。
       </p>
     </template>
 
-    <template v-if="result && entries.length && !scanning" #footer>
+    <template v-if="result && entries.length && !scanning && !thresholdChanged" #footer>
       <span>已选 {{ formatCount(selectedCount) }} 项</span>
       <div style="display: flex; gap: 8px">
         <button class="f-btn" :disabled="busy" @click="toggleAll">
-          {{ selectedCount >= entries.length ? '取消全选' : '全选' }}
+          {{ selectedCount >= entries.length ? '取消全选' : '全选已显示' }}
         </button>
         <button
           class="f-primary"

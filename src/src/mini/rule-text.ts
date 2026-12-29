@@ -1982,7 +1982,7 @@ export const CLEANUP_RULE_TEXT: Record<string, CleanupRuleText> = {
   "system.user-temp": {
     "name": "旧的临时文件",
     "description": "临时目录中超过 7 天的常见临时文件（.tmp/.temp/.cache 等）",
-    "impact": "只匹配常见临时扩展名并保留最近 7 天；自动跳过链接、自动恢复与安装文件以及占用中的文件。TEMP 指向用户目录、桌面或系统目录等危险位置时会自动跳过并记录原因。"
+    "impact": "保留临时目录中的 .dmp 崩溃转储及最近 7 天的文件。自动跳过链接、自动恢复与安装文件以及占用中的文件。TEMP 指向用户目录、桌面或系统目录等危险位置时会自动跳过并记录原因。"
   }
 };
 

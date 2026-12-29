@@ -134,7 +134,11 @@ mod tests {
     fn current_platform_catalog_compiles_from_declarative_sources() {
         let rules = registry().expect("the current platform catalog must compile");
 
-        assert!(!rules.is_empty(), "the current platform must provide rules");
+        assert_eq!(
+            !rules.is_empty(),
+            cfg!(windows),
+            "Slim must load the Windows catalog only on Windows"
+        );
         assert!(rules
             .iter()
             .all(|rule| { !rule.default_selected || matches!(rule.risk, RuleRiskLevel::Safe) }));
@@ -374,6 +378,7 @@ mod tests {
         assert!(rules.is_empty());
     }
 
+    #[cfg(windows)]
     #[test]
     fn safe_application_cache_rules_are_recommended() {
         let rules = registry().expect("the current platform catalog must compile");

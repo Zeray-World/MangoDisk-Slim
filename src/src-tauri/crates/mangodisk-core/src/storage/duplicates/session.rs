@@ -247,11 +247,15 @@ pub(super) fn synchronize_result_session(
         .map(|group| group.reclaimable_bytes)
         .fold(0_u64, u64::saturating_add);
     result.total_group_count = u64::try_from(result.groups.len()).unwrap_or(u64::MAX);
-    result.returned_group_count = u64::try_from(result.groups.len()).unwrap_or(u64::MAX);
-    result.truncated = result.returned_group_count < result.total_group_count;
 
     let mut response = result.clone();
     response.groups.truncate(DUPLICATE_RESULT_PAGE_SIZE);
+    let returned = u64::try_from(response.groups.len()).unwrap_or(u64::MAX);
+    let truncated = returned < result.total_group_count;
+    result.returned_group_count = returned;
+    result.truncated = truncated;
+    response.returned_group_count = returned;
+    response.truncated = truncated;
     Ok(response)
 }
 
@@ -363,6 +367,43 @@ mod tests {
             assert_eq!(next.groups.len(), 1);
             assert_eq!(next.groups[0].id, "group-40");
             assert_eq!(next.next_offset, None);
+        }
+    }
+
+    #[test]
+    fn synchronization_reports_truncated_page_metadata_and_keeps_remaining_pages_loadable() {
+        let _operation_lock = test_operation_lock();
+        for total_groups in [DUPLICATE_RESULT_PAGE_SIZE, DUPLICATE_RESULT_PAGE_SIZE + 1, 2 * DUPLICATE_RESULT_PAGE_SIZE] {
+            let mut fixture = result();
+            let template = fixture.groups[0].clone();
+            fixture.groups = (0..total_groups)
+                .map(|index| {
+                    let mut group = template.clone();
+                    group.id = format!("group-{index:03}");
+                    group.hash = group.id.clone();
+                    group.entries.truncate(2);
+                    for (copy, entry) in group.entries.iter_mut().enumerate() {
+                        entry.path = format!("/fixture/{index}-{copy}.bin");
+                    }
+                    group.refresh_reclaimable_bytes();
+                    group
+                })
+                .collect();
+            fixture.total_group_count = fixture.groups.len() as u64;
+            let published = publish_result_session(fixture).expect("publish multi-page fixture");
+
+            let removed_paths: Vec<String> = published.groups
+                .iter()
+                .map(|group| group.entries[1].path.clone())
+                .collect();
+            let updated = synchronize_result_session(42, removed_paths)
+                .expect("synchronize first-page removals");
+            clear_result_session().expect("clear session");
+
+            assert_eq!(updated.total_group_count, total_groups as u64 - published.groups.len() as u64);
+            assert_eq!(updated.groups.len(), updated.total_group_count.min(DUPLICATE_RESULT_PAGE_SIZE as u64) as usize);
+            assert_eq!(updated.returned_group_count, updated.groups.len() as u64);
+            assert_eq!(updated.truncated, updated.total_group_count > DUPLICATE_RESULT_PAGE_SIZE as u64);
         }
     }
 

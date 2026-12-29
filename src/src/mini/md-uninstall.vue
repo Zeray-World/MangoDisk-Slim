@@ -200,15 +200,11 @@ async function beginUninstall() {
       .filter(candidate => selectedApps.value.has(candidate.applicationId) && candidate.runningProcesses.length > 0)
       .map(candidate => candidate.applicationId);
     if (runningIds.length) {
-      try {
-        const graceful = await featureApi.applications.closeUninstallApplications(runningIds, 'graceful', revision);
-        catalog.value = graceful.catalog;
-        if (graceful.closeResult.remainingProcessCount > 0) {
-          const forced = await featureApi.applications.closeUninstallApplications(runningIds, 'force', revision);
-          catalog.value = forced.catalog;
-        }
-      } catch {
-        // Preparation reports running applications truthfully if closing was not possible.
+      const graceful = await featureApi.applications.closeUninstallApplications(runningIds, 'graceful', revision);
+      catalog.value = graceful.catalog;
+      if (graceful.closeResult.remainingProcessCount || graceful.closeResult.failedTargetCount) {
+        error.value = '仍有应用未确认退出，未开始卸载。请手动退出或取消选择相关应用。';
+        return;
       }
     }
     const selections = selectionsForSelectedApps();
@@ -216,7 +212,11 @@ async function beginUninstall() {
       error.value = '所选应用没有可卸载的组件。';
       return;
     }
-    const prepared = await featureApi.applications.prepareBatch(selections, revision);
+    if (!catalog.value.catalogRevision) {
+      error.value = '应用列表已变化，请重新扫描。';
+      return;
+    }
+    const prepared = await featureApi.applications.prepareBatch(selections, catalog.value.catalogRevision);
     plan.value = prepared.plan;
     preview.value = prepared.preview;
   } catch (failure) {
@@ -444,7 +444,7 @@ onUnmounted(() => {
             <button class="f-primary" @click="scanCatalog">开始扫描</button>
           </div>
         </div>
-        <p v-if="catalog" class="f-note">卸载操作不可恢复；应用正在运行时确认后会先尝试关闭它。</p>
+        <p v-if="catalog" class="f-note">请先保存工作。准备卸载时仅请求正常退出，预览确认后才会卸载。</p>
       </template>
     </template>
 
@@ -503,7 +503,7 @@ onUnmounted(() => {
             :disabled="busy || !selectedAppCount || !catalog?.catalogRevision"
             @click="beginUninstall"
           >
-            {{ preparing ? '正在准备…' : confirmArmed ? '再点一次确认卸载' : '卸载所选应用' }}
+            {{ preparing ? '正在准备…' : confirmArmed ? '再次点击关闭应用并预览' : '卸载所选应用' }}
           </button>
         </div>
       </template>

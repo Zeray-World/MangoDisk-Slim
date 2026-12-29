@@ -203,13 +203,10 @@ async function confirmPlan() {
   try {
     if (current.requiresBrowserClose && current.browserCloseRequirements.length) {
       const sourceIds = current.browserCloseRequirements.map(requirement => requirement.sourceId);
-      try {
-        const graceful = await featureApi.privacy.closeBrowsers(current.planId, sourceIds, 'graceful');
-        if (graceful.remainingProcessCount > 0) {
-          await featureApi.privacy.closeBrowsers(current.planId, sourceIds, 'force');
-        }
-      } catch {
-        // Closing is best effort; execution re-checks live processes and reports honestly.
+      const graceful = await featureApi.privacy.closeBrowsers(current.planId, sourceIds, 'graceful');
+      if (graceful.remainingProcessCount || graceful.failedTargetCount) {
+        error.value = '浏览器尚未确认退出，未开始清理。请保存工作并关闭浏览器，或取消选择相关数据。';
+        return;
       }
     }
     const result = await featureApi.privacy.executeWithProgress(current.planId, [], progress => {
@@ -278,7 +275,7 @@ async function cancelExecution() {
     <div v-else-if="plan" class="f-progress" style="justify-content: flex-start; padding-top: 14px">
       <strong>确认清理 {{ formatCount(plan.items.length) }} 项</strong>
       <p v-if="plan.requiresBrowserClose" class="f-msg" style="max-width: 560px">
-        清理以下浏览器数据需要先关闭正在运行的浏览器：
+        请先保存工作。仅请求正常关闭以下浏览器，未退出时停止清理。
         {{ plan.browserCloseRequirements.map(requirement => requirement.sourceName).join('、') }}。
         请先保存好浏览器里未提交的内容。
       </p>

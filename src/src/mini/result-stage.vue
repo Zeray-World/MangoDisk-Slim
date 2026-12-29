@@ -7,12 +7,14 @@ import {
   impactLabel as impactLabelOf,
   rulesInTier,
 } from '@/mini/cleanup-impact';
+import { canLimitSources, scopedRule, type SourceLimits } from '@/mini/source-scope';
 import { formatBytes, formatCount, GROUP_ORDER } from '@/mini/presentation';
 import { CLEANUP_GROUP_TITLES } from '@/mini/rule-text';
 
 const props = defineProps<{
   scan: PresentedCleanupScanResult;
   selected: Set<string>;
+  limits: SourceLimits;
   busy: boolean;
   icons: Record<string, string>;
   adminRequired: string[];
@@ -23,6 +25,8 @@ const emit = defineEmits<{
   toggle: [ruleId: string];
   selectMany: [ruleIds: string[], selected: boolean, replace?: boolean];
   clean: [];
+  preview: [];
+  limit: [ruleId: string, paths: string[] | null];
   rescan: [];
 }>();
 
@@ -97,7 +101,16 @@ const unavailableBytes = computed(() =>
   unavailableRules.value.reduce((total, rule) => total + rule.bytes, 0)
 );
 const selectedRules = computed(() => visibleRules.value.filter(rule => props.selected.has(rule.ruleId)));
-const selectedBytes = computed(() => selectedRules.value.reduce((total, rule) => total + rule.bytes, 0));
+const selectedBytes = computed(() =>
+  selectedRules.value.reduce((total, rule) => total + scopedRule(rule, props.limits).bytes, 0)
+);
+const hiddenCount = computed(() =>
+  selectedRules.value.length - listedRules.value.filter(rule => props.selected.has(rule.ruleId)).length
+);
+function revealAll() {
+  activeGroup.value = 'all';
+  tierFilter.value = 'all';
+}
 function impactLabel(rule: PresentedScanRuleResult): string {
   return impactLabelOf(rule.impact);
 }
@@ -163,8 +176,11 @@ const statusLabel = (rule: PresentedScanRuleResult): string | null => {
   return null;
 };
 
-function sourceList(rule: PresentedScanRuleResult): string[] {
-  return rule.sources.slice(0, 6).map(source => source.path);
+function toggleSource(ruleId: string, path: string) {
+  const paths = new Set(props.limits[ruleId] ?? []);
+  if (paths.has(path)) paths.delete(path);
+  else paths.add(path);
+  emit('limit', ruleId, [...paths]);
 }
 
 function groupLabel(groupId: string): string {
@@ -243,6 +259,7 @@ function groupLabel(groupId: string): string {
             <div class="row-text">
               <div class="row-title">
                 <span class="name">{{ rule.name }}</span>
+                <span v-if="limits[rule.ruleId]" class="chip warn">限 {{ limits[rule.ruleId].length }} 处</span>
                 <span
                   class="chip"
                   :class="{ danger: rule.impact === 'permanent', soft: rule.impact === 'unnoticeable', warn: rule.impact === 'redownload' || rule.impact === 'offline' }"
@@ -258,7 +275,7 @@ function groupLabel(groupId: string): string {
                 {{ formatCount(rule.fileCount) }} 个文件<template v-if="rule.sourceCount > 0"> · {{ rule.sourceCount }} 个位置</template>
               </div>
             </div>
-            <span class="size">{{ formatBytes(rule.bytes) }}</span>
+            <span class="size">{{ formatBytes(scopedRule(rule, limits).bytes) }}</span>
             <svg class="caret" viewBox="0 0 24 24" aria-hidden="true">
               <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
             </svg>
@@ -270,11 +287,25 @@ function groupLabel(groupId: string): string {
             <p v-if="rule.runningProcesses.length" class="detail-line muted">
               正在运行、会占用这里的程序：{{ rule.runningProcesses.join('、') }}
             </p>
+            <div v-if="canLimitSources(rule.ruleId) && rule.sources.length" class="detail-line">
+              <template v-if="limits[rule.ruleId]">
+                只清下方勾选位置。全部取消将取消该项。
+                <button class="link" :disabled="busy" @click="emit('limit', rule.ruleId, null)">恢复整项范围</button>
+              </template>
+              <template v-else>当前范围为整项。点击“只选此处”后可追加其他位置。</template>
+            </div>
             <ul class="paths">
-              <li v-for="path in sourceList(rule)" :key="path" :title="path">{{ path }}</li>
-              <li v-if="rule.sourceCount > sourceList(rule).length" class="muted">
-                还有 {{ rule.sourceCount - sourceList(rule).length }} 个位置…
+              <li v-for="source in rule.sources" :key="source.path">
+                <span class="source-path" :title="source.path">{{ source.path }}</span>
+                <span>{{ formatBytes(source.bytes) }}</span>
+                <template v-if="canLimitSources(rule.ruleId)">
+                  <button v-if="!limits[rule.ruleId]" class="link" :disabled="busy || !rule.selectable || lockedByAdmin(rule) || !!source.blockReason"
+                    @click="toggleSource(rule.ruleId, source.path)">只选此处</button>
+                  <input v-else type="checkbox" :aria-label="source.path" :disabled="busy || !!source.blockReason"
+                    :checked="limits[rule.ruleId].includes(source.path)" @change="toggleSource(rule.ruleId, source.path)" />
+                </template>
               </li>
+              <li v-if="rule.sourcesTruncated">还有 {{ rule.sourceCount - rule.sources.length }} 个位置未展示，限定范围后不会清理它们。</li>
             </ul>
           </div>
         </li>
@@ -284,7 +315,9 @@ function groupLabel(groupId: string): string {
       <footer class="footer">
         <span class="selection">
           已选 {{ formatCount(selectedRules.length) }} 项 · 预计 {{ formatBytes(selectedBytes) }}
+          <button v-if="hiddenCount" class="link" @click="revealAll">含筛选外 {{ hiddenCount }} 项</button>
         </span>
+        <button class="link preview" :disabled="!selectedRules.length || busy" @click="emit('preview')">预演所选</button>
         <button class="clean" :disabled="!selectedRules.length || busy" @click="emit('clean')">
           清理选中项
         </button>
@@ -613,7 +646,9 @@ function groupLabel(groupId: string): string {
   line-height: 1.55;
   text-overflow: ellipsis;
   white-space: nowrap;
-  direction: rtl;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   text-align: left;
 }
 
@@ -654,4 +689,7 @@ function groupLabel(groupId: string): string {
 .clean:hover:not(:disabled) {
   background: var(--accent-strong);
 }
+.preview { margin-left: auto; }
+.source-path { user-select: text; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.paths .link { font-size: 11px; }
 </style>

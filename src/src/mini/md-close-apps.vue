@@ -7,6 +7,7 @@ import { formatBytes, formatCount } from '@/mini/presentation';
 const props = defineProps<{
   items: CloseAppItem[];
   busy: boolean;
+  force: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -17,9 +18,7 @@ const emit = defineEmits<{
 const dialog = ref<HTMLElement | null>(null);
 let previousFocus: HTMLElement | null = null;
 
-// Every row starts checked so the default action still cleans as much as
-// possible; unchecking is the explicit signal to keep that application open.
-const checked = ref(new Set(props.items.map(item => item.key)));
+const checked = ref(new Set(props.force ? [] : props.items.map(item => item.key)));
 
 const allChecked = computed(() => props.items.length > 0 && checked.value.size === props.items.length);
 const selectedItems = computed(() => props.items.filter(item => checked.value.has(item.key)));
@@ -101,12 +100,12 @@ onUnmounted(() => {
     >
       <header class="close-head">
         <div class="head-text">
-          <h2 id="close-apps-title" class="title">选择要关闭的应用</h2>
+          <h2 id="close-apps-title" class="title" :class="{ danger: force }">{{ force ? '应用仍在运行' : '选择要关闭的应用' }}</h2>
           <p class="subtitle">
-            关闭勾选的应用后可继续清理相关项目；未勾选的应用会保持运行，相关清理项本次跳过。
+            {{ force ? '强制结束可能丢失未保存的工作。建议跳过。如确需结束，请逐项勾选。' : '请先保存工作。只请求正常退出，未勾选的应用和相关清理项将跳过。' }}
           </p>
         </div>
-        <button type="button" class="link" :disabled="busy" @click="toggleAll">
+        <button v-if="!force" type="button" class="link" :disabled="busy" @click="toggleAll">
           {{ allChecked ? '全部不选' : '全选' }}
         </button>
       </header>
@@ -143,8 +142,8 @@ onUnmounted(() => {
         </p>
         <div class="actions">
           <button type="button" class="btn ghost" :disabled="busy" @click="cancel">取消</button>
-          <button type="button" class="btn primary" :disabled="busy" @click="confirm">
-            {{ busy ? '正在关闭所选应用…' : checked.size ? `关闭所选并清理 (${checked.size})` : '保留全部并清理其余' }}
+          <button type="button" class="btn primary" :class="{ dangerButton: force && checked.size }" :disabled="busy" @click="confirm">
+            {{ busy ? '正在关闭所选应用…' : checked.size ? (force ? '强制结束所选并清理' : '关闭所选并清理') : '跳过这些应用并清理其余' }}
           </button>
         </div>
       </footer>
@@ -364,4 +363,6 @@ onUnmounted(() => {
 .btn.primary:hover:not(:disabled) {
   background: var(--accent-strong);
 }
+.title.danger { color: var(--danger); }
+.btn.primary.dangerButton { background: #b42c19; }
 </style>

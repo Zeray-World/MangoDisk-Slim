@@ -1,6 +1,6 @@
 {
   "name": "mangodisk-slim",
-  "version": "2.1.1",
+  "version": "2.2.1",
   "private": true,
   "type": "module",
   "description": "MangoDisk slim build: deep cleanup plus five delete-file tools in a compact desktop window",
@@ -11,7 +11,11 @@
     "type-check": "vue-tsc --noEmit",
     "test:reminder": "node --test tests/star-reminder.test.ts",
     "test:rules": "node --test tests/rule-text.test.ts",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "node --test tests/*.test.ts",
+    "check:frontend": "pnpm type-check && pnpm test",
+    "check": "pnpm check:frontend && cargo test --locked -p mangodisk-core --lib",
+    "build": "pnpm check && pnpm build:frontend"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.1",
