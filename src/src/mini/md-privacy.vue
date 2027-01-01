@@ -103,6 +103,13 @@ const message = ref('');
 
 const busy = computed(() => scanning.value || preparing.value || executing.value);
 watch(busy, value => emit('busy', value));
+watch(timeRange, () => {
+  scan.value = null;
+  selected.value = new Set();
+  plan.value = null;
+  error.value = '';
+  message.value = '';
+});
 
 const items = computed<PrivacyItem[]>(() =>
   (scan.value?.items ?? []).filter(
@@ -175,7 +182,7 @@ async function cancelScan() {
 }
 
 async function beginClean() {
-  if (busy.value || !scan.value || !selectedCount.value) return;
+  if (busy.value || !scan.value || scan.value.timeRange !== timeRange.value || !selectedCount.value) return;
   error.value = '';
   message.value = '';
   preparing.value = true;
@@ -215,7 +222,9 @@ async function confirmPlan() {
     const cleared = new Set(
       result.items.filter(item => item.status === 'cleared' || item.status === 'unchanged').map(item => item.token)
     );
-    if (scan.value) {
+    if (result.scan) {
+      scan.value = result.scan;
+    } else if (scan.value) {
       scan.value = {
         ...scan.value,
         items: scan.value.items.filter(item => !cleared.has(item.token)),

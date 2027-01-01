@@ -15,6 +15,7 @@ import type { TraversalProgress } from '@/lib/models/presentation/progress';
 import { describeFeatureError, featureApi } from '@/mini/features';
 import MdFeatureShell from '@/mini/md-feature-shell.vue';
 import { formatBytes, formatCount } from '@/mini/presentation';
+import { toggleAllVisible } from '@/mini/selection';
 
 const emit = defineEmits<{ back: []; busy: [value: boolean] }>();
 
@@ -126,11 +127,10 @@ function toggleApp(candidate: ApplicationUninstallCandidate) {
 
 function toggleAllApps() {
   const selectable = candidates.value.filter(selectableApp);
-  if (selectedApps.value.size >= selectable.length && selectable.length > 0) {
-    selectedApps.value = new Set();
-  } else {
-    selectedApps.value = new Set(selectable.map(candidate => candidate.applicationId));
-  }
+  selectedApps.value = toggleAllVisible(
+    selectedApps.value,
+    selectable.map(candidate => candidate.applicationId)
+  );
   resetConfirm();
 }
 
